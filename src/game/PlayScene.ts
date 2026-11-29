@@ -6,7 +6,6 @@ import {
   drawLine,
   drawRect,
   drawRectOutline,
-  drawText,
   loadImage,
   randomFloat,
   randomInt,
@@ -33,7 +32,7 @@ const MAX_SHIP_SPEED = 300 // px/s, in each direction
 const MAX_BANK = degToRad(25)
 
 // HUD layout
-const TILT_PAD_SIZE = 44 // tilt pad in the bottom-left corner
+const TILT_PAD_SIZE = 44 // tilt pad in the top-right corner
 const TILT_PAD_MARGIN = 6 // gap from the screen edge (beyond the safe area)
 const TILT_PAD_RING = 4 // radius of the center ring the dot sits in when level
 const TILT_DOT_SIZE = 3
@@ -217,14 +216,6 @@ export class PlayScene implements Scene {
 
   /** The HUD ("heads-up display"): info drawn on top of the game world. */
   private drawHud(ctx: CanvasRenderingContext2D) {
-    drawText(ctx, 'Tilt to move!', WIDTH / 2, this.safeArea.top + 50, {
-      size: 18,
-      color: '#ffffff',
-      font: 'sans-serif',
-      align: 'center',
-      baseline: 'middle',
-    })
-
     this.drawTiltPad(ctx)
   }
 
@@ -234,8 +225,8 @@ export class PlayScene implements Scene {
    */
   private drawTiltPad(ctx: CanvasRenderingContext2D) {
     const half = TILT_PAD_SIZE / 2
-    const padX = this.safeArea.left + TILT_PAD_MARGIN + half
-    const padY = this.height - this.safeArea.bottom - TILT_PAD_MARGIN - half
+    const padX = WIDTH - this.safeArea.right - TILT_PAD_MARGIN - half
+    const padY = this.safeArea.top + TILT_PAD_MARGIN + half
     drawRectOutline(ctx, padX, padY, TILT_PAD_SIZE, TILT_PAD_SIZE, PAD_GREEN)
     drawCircleOutline(ctx, padX, padY, TILT_PAD_RING, PAD_GREEN)
 
