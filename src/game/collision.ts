@@ -68,3 +68,19 @@ export function triangleRectOverlap(
   }
   return true
 }
+
+/** A rectangle by its top-left corner and size. */
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * True if two axis-aligned rectangles overlap — the simplest collision test there is.
+ * Two boxes overlap exactly when their x ranges overlap *and* their y ranges overlap.
+ */
+export function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}

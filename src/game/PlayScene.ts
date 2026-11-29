@@ -15,9 +15,9 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt, START_SCROLL } from './difficulty.ts'
-import { triangleRectOverlap } from './collision.ts'
+import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
-import { BOLT_H, BOLT_W, updateBolts, type Bolt } from './bolts.ts'
+import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
 import type { Vec3 } from '../input/gravityToTilt.ts'
@@ -58,6 +58,11 @@ interface Asteroid {
   color: string
   /** Small sideways float, px/s. */
   driftX: number
+}
+
+/** An asteroid's box by its top-left corner (asteroids store their center). */
+function asteroidRect(a: Asteroid): Rect {
+  return { x: a.x - a.w / 2, y: a.y - a.h / 2, w: a.w, h: a.h }
 }
 
 /** The main game scene: the ship, asteroids, starfield and HUD. */
@@ -185,25 +190,24 @@ export class PlayScene implements Scene {
       this.spawnAsteroid()
     }
 
-    // Move asteroids, drop ones that left the screen, check for a hit
-    const shipTri = this.shipTriangle()
-    for (let i = this.asteroids.length - 1; i >= 0; i--) {
-      const a = this.asteroids[i]
+    // Move asteroids and drop ones that left the screen
+    for (const a of this.asteroids) {
       a.y += (this.scrollSpeed + asteroidExtraSpeed) * dt
       a.x += parallaxX + a.driftX * dt
       if (a.x < -30) a.x += 420
       if (a.x > 390) a.x -= 420
-
-      if (a.y > this.height + 60) {
-        this.asteroids.splice(i, 1)
-        continue
-      }
-
-      if (triangleRectOverlap(shipTri, { x: a.x - a.w / 2, y: a.y - a.h / 2, w: a.w, h: a.h })) {
-        this.die()
-        return
-      }
     }
+    this.asteroids = this.asteroids.filter((a) => a.y <= this.height + 60)
+
+    // Bolts that hit an asteroid destroy it (and are used up). This runs before the ship
+    // check, so shooting an asteroid in the nick of time saves you.
+    const { remaining, hitTargets } = resolveBoltHits(this.bolts, this.asteroids.map(asteroidRect), dt)
+    this.bolts = remaining
+    if (hitTargets.size > 0) this.asteroids = this.asteroids.filter((_, i) => !hitTargets.has(i))
+
+    // Did an asteroid hit the ship?
+    const shipTri = this.shipTriangle()
+    if (this.asteroids.some((a) => triangleRectOverlap(shipTri, asteroidRect(a)))) this.die()
   }
 
   draw(ctx: CanvasRenderingContext2D) {
