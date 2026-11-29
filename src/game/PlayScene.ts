@@ -16,6 +16,7 @@ import {
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { triangleRectOverlap } from './collision.ts'
+import { tiltToStick } from './controls.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
 import type { Vec3 } from '../input/gravityToTilt.ts'
@@ -27,8 +28,10 @@ const SHIP_START_FROM_BOTTOM = 140 // ship starts this far above the bottom edge
 const FALLBACK_SHIP_SIZE = 40 // red square used if ship.png is missing
 
 const MAX_TILT_X = 30 // degrees of left/right tilt for full sideways speed
-const MAX_TILT_Y = 15 // degrees of forward/back tilt for full up/down speed
-const MAX_SHIP_SPEED = 300 // px/s, in each direction
+const MAX_TILT_FORWARD = 12 // degrees of forward tilt for full upward speed (tilting away is awkward, so less)
+const MAX_TILT_BACK = 15 // degrees of back tilt for full downward speed
+const MAX_SIDE_SPEED = 300 // px/s
+const MAX_VERTICAL_SPEED = 420 // px/s — faster, because the screen is about twice as tall as it is wide
 const MAX_BANK = degToRad(25)
 
 // HUD layout
@@ -134,14 +137,14 @@ export class PlayScene implements Scene {
     // Tilt away from the calibrated pose: gamma = left/right, beta = forward/back
     const tilt = relativeTilt(this.reference, this.gravity)
     const normX = clamp(tilt.gamma, -MAX_TILT_X, MAX_TILT_X) / MAX_TILT_X // -1..1
-    const normY = clamp(tilt.beta, -MAX_TILT_Y, MAX_TILT_Y) / MAX_TILT_Y // -1 = forward (up), +1 = back (down)
+    const normY = tiltToStick(tilt.beta, MAX_TILT_FORWARD, MAX_TILT_BACK) // -1 = forward (up), +1 = back (down)
     this.normX = normX
     this.normY = normY
 
     // Tilt maps directly to velocity, like an arcade joystick: tilt more to fly faster,
     // hold level to stop. The ship can fly anywhere but can't leave the screen.
-    this.shipVelocityX = normX * MAX_SHIP_SPEED
-    const shipVelocityY = normY * MAX_SHIP_SPEED
+    this.shipVelocityX = normX * MAX_SIDE_SPEED
+    const shipVelocityY = normY * MAX_VERTICAL_SPEED
     const halfW = this.shipWidth() / 2
     const halfH = this.shipHeight() / 2
     this.shipX = clamp(this.shipX + this.shipVelocityX * dt, halfW, WIDTH - halfW)
