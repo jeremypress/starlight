@@ -9,11 +9,16 @@ pnpm dev          # Start dev server (Tailscale + QR code + Vite with HTTPS)
 pnpm build        # tsc -b && vite build
 pnpm lint         # eslint .
 pnpm preview      # Preview production build
+pnpm ios:install  # Build and install the native app on the paired iPhone, then launch it
 ```
 
 No test framework is configured.
 
-## Development Setup
+## Testing on Device
+
+The user tests the game by installing the native app on their iPhone with `pnpm ios:install`, **not** with `pnpm dev`. When a change is ready to verify, run `pnpm ios:install` (or tell the user to) and describe what to look for on the phone. Don't suggest `pnpm dev` as the way to test.
+
+## Development Setup (legacy browser flow)
 
 The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game over a secure URL and prints a QR code for easy mobile testing. HTTPS is provided via mkcert certificates stored in `certs/` (git-ignored). The Vite server binds to `0.0.0.0:5173`.
 
