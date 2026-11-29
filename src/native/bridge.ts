@@ -3,6 +3,7 @@
  * The shell registers a `starlight` message handler; in a plain browser there is none,
  * so messages fall back to the browser console (or are ignored).
  */
+import type { HapticPattern } from '../engine/index.ts'
 
 export interface Rect {
   x: number
@@ -15,6 +16,8 @@ export type NativeMessage =
   | { type: 'log'; message: string }
   /** Turn the native tap overlay on/off; touches inside `passThrough` still reach the page. */
   | { type: 'touchCapture'; enabled: boolean; passThrough: Rect[] }
+  /** Play a haptic pattern. */
+  | { type: 'haptic'; events: HapticPattern }
 
 interface WebKitBridge {
   messageHandlers?: { starlight?: { postMessage(message: NativeMessage): void } }

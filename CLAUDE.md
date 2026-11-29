@@ -34,8 +34,8 @@ The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game o
 - `src/App.tsx` — Start/pause/game-over screens and calibration. Creates the engine `Game` with a `PlayScene` and mounts it to a `div` ref; React owns its lifecycle.
 - `src/engine/` — The engine: `Game` (canvas, game loop, fit-to-screen scaling, pause, debug frame meter), pluggable `Ticker` (what drives frames; default `requestAnimationFrame`) and `TapSource` (where taps come from; default canvas `touchstart`), the `Scene` interface (`update(dt)` / `draw(ctx)` / optional `resize()` / `onTap()` / `destroy()`), drawing helpers, image loading, math helpers. Everything is exported from `src/engine/index.ts`. Add new engine features here explicitly rather than inside game code.
 - `src/game/PlayScene.ts` — The main scene: ship, asteroids, starfield, HUD.
-- `src/game/*.ts` (asteroids, difficulty, collision) — Pure gameplay logic.
-- `src/native/` — The page side of the native bridge: `bridge.ts` (messages to the shell: `log`, `touchCapture`), `ticker.ts` (frames from the shell's display link), `taps.ts` (taps from the shell's touch overlay).
+- `src/game/*.ts` (asteroids, bolts, particles, haptics, difficulty, collision) — Pure gameplay logic. `haptics.ts` holds the game's haptic patterns, described platform-neutrally (intensity / sharpness / duration / fadeOut, see `src/engine/haptics.ts`) so an Android shell can play the same ones.
+- `src/native/` — The page side of the native bridge: `bridge.ts` (messages to the shell: `log`, `touchCapture`, `haptic`), `haptics.ts` (haptic patterns, played with Core Haptics in `ios/Starlight/HapticPlayer.swift`), `ticker.ts` (frames from the shell's display link), `taps.ts` (taps from the shell's touch overlay).
 - `src/input/` — Tilt input: CoreMotion gravity in the app, `deviceorientation` in the browser, measured relative to the calibrated pose.
 
 ### Key Design Decisions

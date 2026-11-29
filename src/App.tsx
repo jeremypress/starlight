@@ -3,6 +3,7 @@ import { Game } from './engine/index.ts'
 import { nativeLog } from './native/bridge.ts'
 import { nativeTicker } from './native/ticker.ts'
 import { nativeTapSource, setTouchCapture } from './native/taps.ts'
+import { nativeHaptics } from './native/haptics.ts'
 import { PlayScene } from './game/PlayScene.ts'
 import { DEFAULT_GRAVITY, isNativeApp, onGravity, requestTiltPermission } from './input/tilt.ts'
 import type { Vec3 } from './input/gravityToTilt.ts'
@@ -60,10 +61,14 @@ export default function App() {
   useEffect(() => {
     if (phase !== 'playing' || !containerRef.current || gameRef.current) return
 
-    const scene = new PlayScene(referenceRef.current, (distance) => {
-      setScore(distance)
-      setPhase('dead')
-    })
+    const scene = new PlayScene(
+      referenceRef.current,
+      (distance) => {
+        setScore(distance)
+        setPhase('dead')
+      },
+      isNativeApp ? nativeHaptics : undefined, // no haptics API in iPhone Safari
+    )
     sceneRef.current = scene
     gameRef.current = new Game(containerRef.current, scene, {
       width: 360,

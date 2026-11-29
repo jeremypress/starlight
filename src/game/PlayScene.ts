@@ -11,6 +11,8 @@ import {
   randomInt,
   wrap,
   type SafeArea,
+  noHaptics,
+  type Haptics,
   type Scene,
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
@@ -18,6 +20,7 @@ import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
+import { explosionHaptic, FIRE_HAPTIC } from './haptics.ts'
 import { particleAlpha, spawnExplosion, updateParticles, type Particle } from './particles.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
@@ -96,7 +99,11 @@ export class PlayScene implements Scene {
   private normY = 0
 
   /** `reference` is the gravity reading captured at calibration — the "neutral" pose. */
-  constructor(private reference: Vec3, private onGameOver?: (distance: number) => void) {
+  constructor(
+    private reference: Vec3,
+    private onGameOver?: (distance: number) => void,
+    private haptic: Haptics = noHaptics,
+  ) {
     for (let i = 0; i < 60; i++) {
       this.stars.push({
         x: randomInt(0, WIDTH),
@@ -146,6 +153,7 @@ export class PlayScene implements Scene {
   onTap() {
     if (this.dead) return
     this.bolts.push({ x: this.shipX, y: this.shipY - this.shipHeight() / 2 })
+    this.haptic(FIRE_HAPTIC)
   }
 
   update(dt: number) {
@@ -207,13 +215,17 @@ export class PlayScene implements Scene {
     const { remaining, hitTargets } = resolveBoltHits(this.bolts, this.asteroids.map(asteroidRect), dt)
     this.bolts = remaining
     if (hitTargets.size > 0) {
+      let nearest = Infinity
       for (const i of hitTargets) {
         const a = this.asteroids[i]
         const vx = -this.shipVelocityX * 0.3 + a.driftX
         const vy = this.scrollSpeed + asteroidExtraSpeed
         this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, vy))
+        nearest = Math.min(nearest, Math.hypot(a.x - this.shipX, a.y - this.shipY))
       }
       this.asteroids = this.asteroids.filter((_, i) => !hitTargets.has(i))
+      // One haptic per frame, even if two asteroids blew up at once — sized to the nearest
+      this.haptic(explosionHaptic(nearest))
     }
     this.particles = updateParticles(this.particles, dt, this.scrollSpeed)
 

@@ -65,6 +65,7 @@ struct GameWebView: UIViewRepresentable {
         private var displayLink: CADisplayLink?
         private weak var webView: WKWebView?
         private weak var overlay: TouchOverlay?
+        private let haptics = HapticPlayer()
         /// True while the page is still running the previous frame; skip ticks rather than pile them up.
         private var frameInFlight = false
         // Debug timing, printed once a second as a `[native]` line (see `reportTiming`).
@@ -149,6 +150,8 @@ struct GameWebView: UIViewRepresentable {
             case "log":
                 print(body["message"] as? String ?? "")
                 fflush(stdout) // stdout is buffered when not a terminal; send each line right away
+            case "haptic":
+                haptics.play(body["events"] as? [[String: Any]] ?? [])
             case "touchCapture":
                 overlay?.capturing = body["enabled"] as? Bool ?? false
                 let rects = body["passThrough"] as? [[String: Double]] ?? []
