@@ -12,7 +12,6 @@
     "ios:install": "tsx scripts/ios-install.ts"
   },
   "dependencies": {
-    "phaser": "^3.87.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

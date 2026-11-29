@@ -1,5 +1,5 @@
 /**
- * Pure functions for asteroid spawn logic — no Phaser dependencies.
+ * Pure functions for asteroid spawn logic — no engine or browser dependencies.
  */
 
 /**

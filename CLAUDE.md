@@ -19,19 +19,23 @@ The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game o
 
 ## Architecture
 
-**Starlight** is a mobile gyroscope-controlled game using **React 19** as the app shell and **Phaser 3** as the game engine.
+**Starlight** is a mobile gyroscope-controlled game using **React 19** as the app shell and a small custom engine (`src/engine/`) for the game itself. It runs in the browser and inside a native iOS app shell (`ios/`, a WKWebView that streams CoreMotion tilt into the page).
 
-### React + Phaser Integration
+### Structure
 
 - `src/main.tsx` — React root
-- `src/App.tsx` — Permission gate: requests iOS `DeviceOrientationEvent` permission, then instantiates a Phaser `Game` object and mounts it to a `div` ref. React manages the lifecycle of the Phaser instance.
-- `src/game/GameScene.ts` — The only Phaser scene. Listens to `deviceorientation` events, maps `gamma` (X tilt) and `beta` (Y tilt, inverted) to arcade physics velocity on a ship sprite.
+- `src/App.tsx` — Start/pause/game-over screens and calibration. Creates the engine `Game` with a `PlayScene` and mounts it to a `div` ref; React owns its lifecycle.
+- `src/engine/` — The engine: `Game` (canvas, game loop, fit-to-screen scaling, pause), the `Scene` interface (`update(dt)` / `draw(ctx)` / optional `destroy()`), drawing helpers, image loading, math helpers. Everything is exported from `src/engine/index.ts`. Add new engine features here explicitly rather than inside game code.
+- `src/game/PlayScene.ts` — The main scene: ship, asteroids, starfield, HUD.
+- `src/game/*.ts` (asteroids, difficulty, collision) — Pure gameplay logic.
+- `src/input/` — Tilt input: CoreMotion gravity in the app, `deviceorientation` in the browser, measured relative to the calibrated pose.
 
 ### Key Design Decisions
 
-- Phaser game config uses a fixed 360×640 canvas (mobile portrait), `ScaleModes.FIT`, and arcade physics.
-- iOS gyroscope permission must be requested from a user gesture; this is handled in `App.tsx` before Phaser initializes.
+- Fixed 360×640 logical canvas (mobile portrait), scaled to fit with `image-rendering: pixelated`. Drawing helpers take center positions and round to whole pixels.
+- iOS browser gyroscope permission must be requested from a user gesture; this is handled in `App.tsx`. The native app needs no prompt and calibrates instantly on tap.
 - `index.html` disables zoom (`user-scalable=no`) and uses `viewport-fit=cover` for notch support.
+- `pnpm ios:install` builds and installs the native app on a paired iPhone over Wi-Fi.
 
 ## TypeScript
 
@@ -43,8 +47,8 @@ Pixel art aesthetic throughout. Use sharp-edged rectangles instead of circles, a
 
 ## Working Style
 
-The user is new to game development. Explain Phaser/game concepts (scenes, arcade physics, game loop, etc.) as they come up — don't assume familiarity.
+The user is new to game development. Explain game concepts (scenes, the game loop, delta time, collision, etc.) as they come up — don't assume familiarity.
 
 Work in small, incremental steps. After each change, there should be something concrete and observable to verify before moving on. Never bundle multiple logical changes into one step.
 
-Because there is no test framework, pull testable logic (physics calculations, spawn logic, scoring, etc.) out of Phaser scene classes into plain TypeScript functions or classes with no Phaser dependencies. This makes them easy to verify in isolation and to add tests to later.
+Because there is no test framework, pull testable logic (physics calculations, spawn logic, scoring, etc.) out of scene classes into plain TypeScript functions or classes with no canvas or browser dependencies. This makes them easy to verify in isolation and to add tests to later.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import Phaser from 'phaser'
-import { GameScene } from './game/GameScene'
+import { Game } from './engine/index.ts'
+import { PlayScene } from './game/PlayScene.ts'
 import { DEFAULT_GRAVITY, isNativeApp, onGravity, requestTiltPermission } from './input/tilt.ts'
 import type { Vec3 } from './input/gravityToTilt.ts'
 
@@ -9,8 +9,8 @@ type Phase = 'permission' | 'calibrating' | 'playing' | 'paused' | 'dead'
 const CALIBRATION_MS = 1500
 
 export default function App() {
-  const gameRef = useRef<Phaser.Game | null>(null)
-  const sceneRef = useRef<GameScene | null>(null)
+  const gameRef = useRef<Game | null>(null)
+  const sceneRef = useRef<PlayScene | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [phase, setPhase] = useState<Phase>('permission')
   const [score, setScore] = useState(0)
@@ -18,17 +18,22 @@ export default function App() {
   const referenceRef = useRef<Vec3>(DEFAULT_GRAVITY)
 
   const requestGyroscope = async () => {
-    if (await requestTiltPermission()) setPhase('calibrating')
+    if (await requestTiltPermission()) startCalibration()
   }
 
   const captureBetaAndPlay = () => {
     // Capture how the phone is being held right now as the "neutral" pose
     referenceRef.current = currentGravityRef.current ?? DEFAULT_GRAVITY
-    if (sceneRef.current) {
-      sceneRef.current.setReference(referenceRef.current)
-      sceneRef.current.scene.resume()
-    }
+    sceneRef.current?.setReference(referenceRef.current)
+    gameRef.current?.resume()
     setPhase('playing')
+  }
+
+  // In the app, CoreMotion gives a clean reading right away, so capture the pose on the tap.
+  // In a browser, wait a moment for the player to settle and the sensor to warm up.
+  const startCalibration = () => {
+    if (isNativeApp) captureBetaAndPlay()
+    else setPhase('calibrating')
   }
 
   // Always track live gravity so we can capture it on demand
@@ -47,57 +52,44 @@ export default function App() {
     return () => clearTimeout(timeout)
   }, [phase])
 
-  // Create Phaser game once calibration is done (first time only)
+  // Create the game once calibration is done (first time only)
   useEffect(() => {
     if (phase !== 'playing' || !containerRef.current || gameRef.current) return
 
-    const scene = new GameScene(referenceRef.current, (distance) => {
+    const scene = new PlayScene(referenceRef.current, (distance) => {
       setScore(distance)
       setPhase('dead')
     })
     sceneRef.current = scene
-
-    const config: Phaser.Types.Core.GameConfig = {
-      type: Phaser.AUTO,
-      parent: containerRef.current,
+    gameRef.current = new Game(containerRef.current, scene, {
       width: 360,
       height: 640,
-      pixelArt: true, // nearest-neighbor scaling — keeps sprites crisp
-      backgroundColor: '#000000',
-      scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH,
-      },
-      physics: {
-        default: 'arcade',
-        arcade: {
-          debug: false,
-        },
-      },
-      scene: [scene],
-    }
+      background: '#000000',
+    })
+  }, [phase])
 
-    gameRef.current = new Phaser.Game(config)
-
+  // Tear the game down only when App unmounts. (Cleaning up on every phase change would
+  // destroy the game whenever you paused or died, so Resume quietly started a new run.)
+  useEffect(() => {
     return () => {
-      gameRef.current?.destroy(true)
+      gameRef.current?.destroy()
       gameRef.current = null
       sceneRef.current = null
     }
-  }, [phase])
+  }, [])
 
   const handlePause = () => {
-    sceneRef.current?.scene.pause()
+    gameRef.current?.pause()
     setPhase('paused')
   }
 
   const handleResume = () => {
-    setPhase('calibrating')
+    startCalibration()
   }
 
   const handleRestart = () => {
     sceneRef.current?.restart()
-    setPhase('calibrating')
+    startCalibration()
   }
 
   if (phase === 'permission') {
@@ -146,7 +138,7 @@ export default function App() {
   // Playing, paused, or recalibrating (with game visible behind)
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative' }} />
 
       {/* Pause button — bottom right */}
       {phase === 'playing' && (
