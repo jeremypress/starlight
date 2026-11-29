@@ -1,42 +1,43 @@
 import {
   clamp,
   degToRad,
+  drawCircleOutline,
   drawImage,
+  drawLine,
   drawRect,
+  drawRectOutline,
   drawText,
   loadImage,
   randomFloat,
   randomInt,
   wrap,
+  type SafeArea,
   type Scene,
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
-import { difficultyAt } from './difficulty.ts'
+import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { triangleRectOverlap } from './collision.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
 import type { Vec3 } from '../input/gravityToTilt.ts'
 
 const WIDTH = 360
-const HEIGHT = 640
 
 const SHIP_START_X = 180
-const SHIP_Y = 500 // the ship stays at this height; the world scrolls past it
+const SHIP_START_FROM_BOTTOM = 140 // ship starts this far above the bottom edge
 const FALLBACK_SHIP_SIZE = 40 // red square used if ship.png is missing
 
 const MAX_TILT_X = 30 // degrees of left/right tilt for full sideways speed
-const MAX_TILT_Y = 10 // degrees of forward/back tilt for full throttle/brake
-const MAX_SIDE_SPEED = 300 // px/s
-const SCROLL_ACCEL = 150 // px/s²
+const MAX_TILT_Y = 15 // degrees of forward/back tilt for full up/down speed
+const MAX_SHIP_SPEED = 300 // px/s, in each direction
 const MAX_BANK = degToRad(25)
 
 // HUD layout
-const TILT_TRACK_X = 345 // vertical tilt indicator on the right edge
-const TILT_TRACK_Y = 320
-const TILT_TRACK_H = 100
-const SPEED_BAR_X = 10 // speedometer in the bottom-left corner
-const SPEED_BAR_Y = 620
-const SPEED_BAR_W = 80
+const TILT_PAD_SIZE = 44 // tilt pad in the bottom-left corner
+const TILT_PAD_MARGIN = 6 // gap from the screen edge (beyond the safe area)
+const TILT_PAD_RING = 4 // radius of the center ring the dot sits in when level
+const TILT_DOT_SIZE = 3
+const PAD_GREEN = '#1fa80f'
 
 interface Star {
   x: number
@@ -67,32 +68,44 @@ export class PlayScene implements Scene {
   private gravity: Vec3 = DEFAULT_GRAVITY
 
   private shipX = SHIP_START_X
+  private shipY = 640 - SHIP_START_FROM_BOTTOM
   private shipVelocityX = 0
   private shipRotation = 0
   private shipScaleY = 1
-  private scrollSpeed = 100 // px/s, controlled by forward/back tilt
+  private scrollSpeed = START_SCROLL // px/s, ramps up automatically over time
   private distanceTraveled = 0
   private timeSinceLastSpawn = 0 // ms
   private elapsedTime = 0 // s
   private dead = false
-  /** Last forward/back tilt, -1 (forward) .. 1 (back), for the tilt indicator. */
+  /** Canvas height in game pixels — 640 or taller, depending on the phone's shape. */
+  private height = 640
+  private safeArea: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 }
+  /** Last tilt, -1..1 on each axis, for the tilt pad. */
+  private normX = 0
   private normY = 0
-  /** Current scroll speed range from difficulty, for the speedometer. */
-  private minScroll = 0
-  private maxScroll = 1
 
   /** `reference` is the gravity reading captured at calibration — the "neutral" pose. */
   constructor(private reference: Vec3, private onGameOver?: (distance: number) => void) {
     for (let i = 0; i < 60; i++) {
       this.stars.push({
         x: randomInt(0, WIDTH),
-        y: randomInt(0, HEIGHT),
+        y: randomInt(0, this.height),
         size: randomInt(1, 3),
         alpha: randomFloat(0.4, 1),
       })
     }
     loadImage('sprites/ship.png').then((img) => (this.shipImage = img))
     this.unsubscribeGravity = onGravity((gravity) => (this.gravity = gravity))
+  }
+
+  resize(_width: number, height: number, safeArea: SafeArea) {
+    const grew = height !== this.height
+    this.height = height
+    this.safeArea = safeArea
+    if (grew) {
+      for (const star of this.stars) star.y = randomInt(0, height) // spread stars over the new size
+      this.shipY = clamp(this.shipY, 0, height)
+    }
   }
 
   setReference(reference: Vec3) {
@@ -104,9 +117,10 @@ export class PlayScene implements Scene {
     this.asteroids = []
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
-    this.scrollSpeed = 100
+    this.scrollSpeed = START_SCROLL
     this.elapsedTime = 0
     this.shipX = SHIP_START_X
+    this.shipY = this.height - SHIP_START_FROM_BOTTOM
     this.shipVelocityX = 0
     this.dead = false
   }
@@ -121,20 +135,23 @@ export class PlayScene implements Scene {
     // Tilt away from the calibrated pose: gamma = left/right, beta = forward/back
     const tilt = relativeTilt(this.reference, this.gravity)
     const normX = clamp(tilt.gamma, -MAX_TILT_X, MAX_TILT_X) / MAX_TILT_X // -1..1
-    const normY = clamp(tilt.beta, -MAX_TILT_Y, MAX_TILT_Y) / MAX_TILT_Y // -1 = forward (fast), +1 = back (slow)
-
-    // Sideways: tilt maps directly to velocity — instant direction change. Stay on screen.
-    this.shipVelocityX = normX * MAX_SIDE_SPEED
-    const halfW = this.shipWidth() / 2
-    this.shipX = clamp(this.shipX + this.shipVelocityX * dt, halfW, WIDTH - halfW)
-
-    // Forward/back tilt speeds up or slows down the scroll
-    this.elapsedTime += dt
-    const { minScroll, maxScroll, asteroidExtraSpeed } = difficultyAt(this.elapsedTime)
+    const normY = clamp(tilt.beta, -MAX_TILT_Y, MAX_TILT_Y) / MAX_TILT_Y // -1 = forward (up), +1 = back (down)
+    this.normX = normX
     this.normY = normY
-    this.minScroll = minScroll
-    this.maxScroll = maxScroll
-    this.scrollSpeed = clamp(this.scrollSpeed - normY * SCROLL_ACCEL * dt, minScroll, maxScroll)
+
+    // Tilt maps directly to velocity, like an arcade joystick: tilt more to fly faster,
+    // hold level to stop. The ship can fly anywhere but can't leave the screen.
+    this.shipVelocityX = normX * MAX_SHIP_SPEED
+    const shipVelocityY = normY * MAX_SHIP_SPEED
+    const halfW = this.shipWidth() / 2
+    const halfH = this.shipHeight() / 2
+    this.shipX = clamp(this.shipX + this.shipVelocityX * dt, halfW, WIDTH - halfW)
+    this.shipY = clamp(this.shipY + shipVelocityY * dt, halfH, this.height - halfH)
+
+    // The world scrolls on its own, faster the longer you survive
+    this.elapsedTime += dt
+    const { scrollSpeed, asteroidExtraSpeed } = difficultyAt(this.elapsedTime)
+    this.scrollSpeed = scrollSpeed
     this.distanceTraveled += this.scrollSpeed * dt
 
     // Bank the ship with left/right tilt; stretch it with forward/back tilt to suggest pitching
@@ -144,7 +161,7 @@ export class PlayScene implements Scene {
     // Stars scroll down with the world; sideways parallax opposite to the ship's motion
     const parallaxX = -this.shipVelocityX * 0.3 * dt
     for (const star of this.stars) {
-      star.y = wrap(star.y + this.scrollSpeed * dt, HEIGHT)
+      star.y = wrap(star.y + this.scrollSpeed * dt, this.height)
       star.x = wrap(star.x + parallaxX, WIDTH)
     }
 
@@ -164,7 +181,7 @@ export class PlayScene implements Scene {
       if (a.x < -30) a.x += 420
       if (a.x > 390) a.x -= 420
 
-      if (a.y > 700) {
+      if (a.y > this.height + 60) {
         this.asteroids.splice(i, 1)
         continue
       }
@@ -186,13 +203,13 @@ export class PlayScene implements Scene {
 
     const alpha = this.dead ? 0.4 : 1
     if (this.shipImage) {
-      drawImage(ctx, this.shipImage, this.shipX, SHIP_Y, {
+      drawImage(ctx, this.shipImage, this.shipX, this.shipY, {
         rotation: this.shipRotation,
         scaleY: this.shipScaleY,
         alpha,
       })
     } else {
-      drawRect(ctx, this.shipX, SHIP_Y, FALLBACK_SHIP_SIZE, FALLBACK_SHIP_SIZE, '#ff0000', alpha)
+      drawRect(ctx, this.shipX, this.shipY, FALLBACK_SHIP_SIZE, FALLBACK_SHIP_SIZE, '#ff0000', alpha)
     }
 
     this.drawHud(ctx)
@@ -200,7 +217,7 @@ export class PlayScene implements Scene {
 
   /** The HUD ("heads-up display"): info drawn on top of the game world. */
   private drawHud(ctx: CanvasRenderingContext2D) {
-    drawText(ctx, 'Tilt to move!', WIDTH / 2, 50, {
+    drawText(ctx, 'Tilt to move!', WIDTH / 2, this.safeArea.top + 50, {
       size: 18,
       color: '#ffffff',
       font: 'sans-serif',
@@ -208,23 +225,37 @@ export class PlayScene implements Scene {
       baseline: 'middle',
     })
 
-    // Tilt indicator: the pip moves up when tilting forward (green, speeding up)
-    // and down when tilting back (red, slowing down)
-    drawRect(ctx, TILT_TRACK_X, TILT_TRACK_Y, 4, TILT_TRACK_H, '#444444')
-    const pipColor = this.normY < 0 ? '#00ff00' : '#ff4444'
-    drawRect(ctx, TILT_TRACK_X, TILT_TRACK_Y + this.normY * 50, 8, 8, pipColor)
+    this.drawTiltPad(ctx)
+  }
 
-    // Speedometer: bar fills with speed, shifting white → yellow → red
-    const speedRatio = clamp((this.scrollSpeed - this.minScroll) / (this.maxScroll - this.minScroll), 0, 1)
-    const barColor = speedRatio < 0.5 ? '#ffffff' : speedRatio < 0.8 ? '#ffff00' : '#ff4444'
-    const barW = speedRatio * SPEED_BAR_W
-    drawText(ctx, 'SPD', SPEED_BAR_X, SPEED_BAR_Y - 14, { size: 10, color: '#888888' })
-    drawRect(ctx, SPEED_BAR_X + SPEED_BAR_W / 2, SPEED_BAR_Y + 4, SPEED_BAR_W, 6, '#444444')
-    drawRect(ctx, SPEED_BAR_X + barW / 2, SPEED_BAR_Y + 4, barW, 6, barColor)
-    drawText(ctx, this.scrollSpeed.toFixed(0), SPEED_BAR_X + SPEED_BAR_W + 4, SPEED_BAR_Y - 2, {
-      size: 10,
-      color: '#ffffff',
-    })
+  /**
+   * Tilt pad: a box with a ring in the middle. The dot shows how the phone is tilted —
+   * it sits in the ring when the phone is level and slides toward the edge as you tilt.
+   */
+  private drawTiltPad(ctx: CanvasRenderingContext2D) {
+    const half = TILT_PAD_SIZE / 2
+    const padX = this.safeArea.left + TILT_PAD_MARGIN + half
+    const padY = this.height - this.safeArea.bottom - TILT_PAD_MARGIN - half
+    drawRectOutline(ctx, padX, padY, TILT_PAD_SIZE, TILT_PAD_SIZE, PAD_GREEN)
+    drawCircleOutline(ctx, padX, padY, TILT_PAD_RING, PAD_GREEN)
+
+    // Diagonals from each corner toward the ring, stopping short of it
+    const gap = TILT_PAD_RING + 3
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      drawLine(
+        ctx,
+        padX + sx * (half - 1),
+        padY + sy * (half - 1),
+        padX + sx * gap * Math.SQRT1_2,
+        padY + sy * gap * Math.SQRT1_2,
+        PAD_GREEN,
+        0.6,
+      )
+    }
+
+    // Full tilt puts the dot just inside the box edge
+    const reach = half - TILT_DOT_SIZE
+    drawRect(ctx, padX + this.normX * reach, padY + this.normY * reach, TILT_DOT_SIZE, TILT_DOT_SIZE, PAD_GREEN)
   }
 
   private shipWidth(): number {
@@ -240,9 +271,9 @@ export class PlayScene implements Scene {
     const halfW = this.shipWidth() / 2
     const halfH = this.shipHeight() / 2
     return [
-      { x: this.shipX, y: SHIP_Y - halfH }, // nose
-      { x: this.shipX - halfW, y: SHIP_Y + halfH }, // bottom-left
-      { x: this.shipX + halfW, y: SHIP_Y + halfH }, // bottom-right
+      { x: this.shipX, y: this.shipY - halfH }, // nose
+      { x: this.shipX - halfW, y: this.shipY + halfH }, // bottom-left
+      { x: this.shipX + halfW, y: this.shipY + halfH }, // bottom-right
     ]
   }
 

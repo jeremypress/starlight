@@ -64,3 +64,104 @@ export function drawText(
   ctx.textBaseline = baseline
   ctx.fillText(text, Math.round(x), Math.round(y))
 }
+
+/**
+ * A 1-pixel-wide straight line from (x0, y0) to (x1, y1), drawn pixel by pixel
+ * (Bresenham's algorithm) so it stays crisp instead of anti-aliased.
+ */
+export function drawLine(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  color: string,
+  alpha = 1,
+) {
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  let x = Math.round(x0)
+  let y = Math.round(y0)
+  const endX = Math.round(x1)
+  const endY = Math.round(y1)
+  const dx = Math.abs(endX - x)
+  const dy = -Math.abs(endY - y)
+  const stepX = x < endX ? 1 : -1
+  const stepY = y < endY ? 1 : -1
+  let err = dx + dy
+  for (;;) {
+    ctx.fillRect(x, y, 1, 1)
+    if (x === endX && y === endY) break
+    const e2 = 2 * err
+    if (e2 >= dy) {
+      err += dy
+      x += stepX
+    }
+    if (e2 <= dx) {
+      err += dx
+      y += stepY
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+/** A 1-pixel-wide rectangle outline centered on (x, y). */
+export function drawRectOutline(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  alpha = 1,
+) {
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  const left = Math.round(x - w / 2)
+  const top = Math.round(y - h / 2)
+  const width = Math.round(w)
+  const height = Math.round(h)
+  ctx.fillRect(left, top, width, 1)
+  ctx.fillRect(left, top + height - 1, width, 1)
+  ctx.fillRect(left, top, 1, height)
+  ctx.fillRect(left + width - 1, top, 1, height)
+  ctx.globalAlpha = 1
+}
+
+/**
+ * A 1-pixel-wide circle outline centered on (x, y), built from whole pixels
+ * (the midpoint circle algorithm) so it looks like pixel art, not a smooth curve.
+ */
+export function drawCircleOutline(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  alpha = 1,
+) {
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  const cx = Math.round(x)
+  const cy = Math.round(y)
+  let px = Math.round(radius)
+  let py = 0
+  let err = 1 - px
+  while (px >= py) {
+    // Each step finds one point on the circle; symmetry gives the other seven
+    for (const [ox, oy] of [
+      [px, py], [py, px], [-py, px], [-px, py],
+      [-px, -py], [-py, -px], [py, -px], [px, -py],
+    ]) {
+      ctx.fillRect(cx + ox, cy + oy, 1, 1)
+    }
+    py++
+    if (err < 0) {
+      err += 2 * py + 1
+    } else {
+      px--
+      err += 2 * (py - px) + 1
+    }
+  }
+  ctx.globalAlpha = 1
+}
