@@ -18,6 +18,7 @@ import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
+import { particleAlpha, spawnExplosion, updateParticles, type Particle } from './particles.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
 import type { Vec3 } from '../input/gravityToTilt.ts'
@@ -70,6 +71,7 @@ export class PlayScene implements Scene {
   private stars: Star[] = []
   private asteroids: Asteroid[] = []
   private bolts: Bolt[] = []
+  private particles: Particle[] = []
   private shipImage: HTMLImageElement | null = null
   private unsubscribeGravity: () => void
 
@@ -125,6 +127,7 @@ export class PlayScene implements Scene {
   restart() {
     this.asteroids = []
     this.bolts = []
+    this.particles = []
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
     this.scrollSpeed = START_SCROLL
@@ -203,7 +206,16 @@ export class PlayScene implements Scene {
     // check, so shooting an asteroid in the nick of time saves you.
     const { remaining, hitTargets } = resolveBoltHits(this.bolts, this.asteroids.map(asteroidRect), dt)
     this.bolts = remaining
-    if (hitTargets.size > 0) this.asteroids = this.asteroids.filter((_, i) => !hitTargets.has(i))
+    if (hitTargets.size > 0) {
+      for (const i of hitTargets) {
+        const a = this.asteroids[i]
+        const vx = -this.shipVelocityX * 0.3 + a.driftX
+        const vy = this.scrollSpeed + asteroidExtraSpeed
+        this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, vy))
+      }
+      this.asteroids = this.asteroids.filter((_, i) => !hitTargets.has(i))
+    }
+    this.particles = updateParticles(this.particles, dt, this.scrollSpeed)
 
     // Did an asteroid hit the ship?
     const shipTri = this.shipTriangle()
@@ -216,6 +228,9 @@ export class PlayScene implements Scene {
     }
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
+    }
+    for (const p of this.particles) {
+      drawRect(ctx, p.x, p.y, p.size, p.size, p.color, particleAlpha(p))
     }
     for (const b of this.bolts) {
       drawRect(ctx, b.x, b.y, BOLT_W, BOLT_H, '#00ffff')
