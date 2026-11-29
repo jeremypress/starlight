@@ -21,6 +21,8 @@ export interface Scene {
    * notch, home indicator, etc. — keep important HUD out of those.
    */
   resize?(width: number, height: number, safeArea: SafeArea): void
+  /** Optional: the player tapped the screen. Not called while the game is paused. */
+  onTap?(): void
   /** Optional cleanup (remove event listeners, etc.) when the game is destroyed. */
   destroy?(): void
 }

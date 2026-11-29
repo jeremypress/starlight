@@ -44,6 +44,8 @@ export class Game {
     this.canvas.style.imageRendering = 'pixelated'
     this.canvas.style.display = 'block'
     this.canvas.style.position = 'absolute'
+    this.canvas.style.touchAction = 'none' // no scrolling/zooming gestures on the game
+    this.canvas.addEventListener('pointerdown', this.handlePointerDown)
     parent.appendChild(this.canvas)
 
     const ctx = this.canvas.getContext('2d')
@@ -82,9 +84,15 @@ export class Game {
   destroy() {
     cancelAnimationFrame(this.rafId)
     this.resizeObserver.disconnect()
+    this.canvas.removeEventListener('pointerdown', this.handlePointerDown)
     this.canvas.remove()
     this.safeAreaProbe.remove()
     this.scene.destroy?.()
+  }
+
+  /** A finger touched the canvas (fires right away, unlike `click`). */
+  private handlePointerDown = () => {
+    if (!this.paused) this.scene.onTap?.()
   }
 
   private frame = (now: number) => {

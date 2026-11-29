@@ -17,6 +17,7 @@ import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroi
 import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { triangleRectOverlap } from './collision.ts'
 import { tiltToStick } from './controls.ts'
+import { BOLT_H, BOLT_W, updateBolts, type Bolt } from './bolts.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
 import type { Vec3 } from '../input/gravityToTilt.ts'
@@ -63,6 +64,7 @@ interface Asteroid {
 export class PlayScene implements Scene {
   private stars: Star[] = []
   private asteroids: Asteroid[] = []
+  private bolts: Bolt[] = []
   private shipImage: HTMLImageElement | null = null
   private unsubscribeGravity: () => void
 
@@ -117,6 +119,7 @@ export class PlayScene implements Scene {
   /** Reset for a fresh run (called on restart). */
   restart() {
     this.asteroids = []
+    this.bolts = []
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
     this.scrollSpeed = START_SCROLL
@@ -129,6 +132,12 @@ export class PlayScene implements Scene {
 
   destroy() {
     this.unsubscribeGravity()
+  }
+
+  /** Tap to fire a laser bolt from the ship's nose. */
+  onTap() {
+    if (this.dead) return
+    this.bolts.push({ x: this.shipX, y: this.shipY - this.shipHeight() / 2 })
   }
 
   update(dt: number) {
@@ -167,6 +176,8 @@ export class PlayScene implements Scene {
       star.x = wrap(star.x + parallaxX, WIDTH)
     }
 
+    this.bolts = updateBolts(this.bolts, dt)
+
     // Spawn asteroids faster the further you've gone
     this.timeSinceLastSpawn += dt * 1000
     if (this.timeSinceLastSpawn >= spawnIntervalMs(this.distanceTraveled)) {
@@ -201,6 +212,9 @@ export class PlayScene implements Scene {
     }
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
+    }
+    for (const b of this.bolts) {
+      drawRect(ctx, b.x, b.y, BOLT_W, BOLT_H, '#00ffff')
     }
 
     const alpha = this.dead ? 0.4 : 1
