@@ -72,7 +72,7 @@ export default function App() {
       // In the app, frames come from its display timer and taps from a native overlay
       ticker: isNativeApp ? nativeTicker : undefined,
       tapSource: isNativeApp ? nativeTapSource : undefined,
-      showFrameMeter: true, // debug: frame-time graph while we chase dropped frames
+      showFrameMeter: false, // debug: set true for an on-screen frame-time graph
       onFrameStats: (s, t) =>
         nativeLog(
           `[perf] fps=${s.fps.toFixed(0)} typical=${s.typicalMs.toFixed(1)}ms worst=${s.worstMs.toFixed(1)}ms ` +
