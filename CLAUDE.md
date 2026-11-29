@@ -18,21 +18,24 @@ No test framework is configured.
 
 The user tests the game by installing the native app on their iPhone with `pnpm ios:install`, **not** with `pnpm dev`. When a change is ready to verify, run `pnpm ios:install` (or tell the user to) and describe what to look for on the phone. Don't suggest `pnpm dev` as the way to test.
 
+To watch performance yourself, run `pnpm ios:install --console > .context/device.log 2>&1` in the background: it stays attached and streams the app's stdout. Once a game is running, the page logs a `[perf]` line every second (fps, typical/worst frame time, dropped frames, taps, JS work time) and the native shell logs a `[native]` line (display-link gap, skipped ticks, tick round trip). The phone must be unlocked to launch. The user plays with Low Power Mode on — performance must be judged with it on.
+
 ## Development Setup (legacy browser flow)
 
 The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game over a secure URL and prints a QR code for easy mobile testing. HTTPS is provided via mkcert certificates stored in `certs/` (git-ignored). The Vite server binds to `0.0.0.0:5173`.
 
 ## Architecture
 
-**Starlight** is a mobile gyroscope-controlled game using **React 19** as the app shell and a small custom engine (`src/engine/`) for the game itself. It runs in the browser and inside a native iOS app shell (`ios/`, a WKWebView that streams CoreMotion tilt into the page).
+**Starlight** is a mobile gyroscope-controlled game using **React 19** as the app shell and a small custom engine (`src/engine/`) for the game itself. It runs in the browser and inside a native iOS app shell (`ios/`, a WKWebView). Android is planned later, so the game stays in shared TypeScript and native shells stay thin: they only provide platform services over the bridge.
 
 ### Structure
 
 - `src/main.tsx` — React root
 - `src/App.tsx` — Start/pause/game-over screens and calibration. Creates the engine `Game` with a `PlayScene` and mounts it to a `div` ref; React owns its lifecycle.
-- `src/engine/` — The engine: `Game` (canvas, game loop, fit-to-screen scaling, pause), the `Scene` interface (`update(dt)` / `draw(ctx)` / optional `resize()` / `onTap()` / `destroy()`), drawing helpers, image loading, math helpers. Everything is exported from `src/engine/index.ts`. Add new engine features here explicitly rather than inside game code.
+- `src/engine/` — The engine: `Game` (canvas, game loop, fit-to-screen scaling, pause, debug frame meter), pluggable `Ticker` (what drives frames; default `requestAnimationFrame`) and `TapSource` (where taps come from; default canvas `touchstart`), the `Scene` interface (`update(dt)` / `draw(ctx)` / optional `resize()` / `onTap()` / `destroy()`), drawing helpers, image loading, math helpers. Everything is exported from `src/engine/index.ts`. Add new engine features here explicitly rather than inside game code.
 - `src/game/PlayScene.ts` — The main scene: ship, asteroids, starfield, HUD.
 - `src/game/*.ts` (asteroids, difficulty, collision) — Pure gameplay logic.
+- `src/native/` — The page side of the native bridge: `bridge.ts` (messages to the shell: `log`, `touchCapture`), `ticker.ts` (frames from the shell's display link), `taps.ts` (taps from the shell's touch overlay).
 - `src/input/` — Tilt input: CoreMotion gravity in the app, `deviceorientation` in the browser, measured relative to the calibrated pose.
 
 ### Key Design Decisions
@@ -42,6 +45,8 @@ The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game o
 - iOS browser gyroscope permission must be requested from a user gesture; this is handled in `App.tsx`. The native app needs no prompt and calibrates instantly on tap.
 - `index.html` disables zoom (`user-scalable=no`) and uses `viewport-fit=cover` for notch support.
 - `pnpm ios:install` builds and installs the native app on a paired iPhone over Wi-Fi.
+- In the native app, the shell drives the game: a `CADisplayLink` sends gravity + queued taps + a frame tick to the page on every refresh (see `GameWebView.swift`). Don't use `requestAnimationFrame` there — in Low Power Mode WebKit caps it at 30fps and touches knock it off rhythm.
+- During play, gameplay taps are caught by a native `TouchOverlay` so the WKWebView never sees them (each web-view touch stalled the main thread ~20ms). The page turns capture on only while playing and passes through HTML buttons like Pause via `setTouchCapture`. Any new on-screen HTML control used during play must be added to the pass-through list.
 
 ## TypeScript
 

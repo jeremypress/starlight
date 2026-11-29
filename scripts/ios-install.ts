@@ -1,6 +1,8 @@
 /**
  * Build the game and install it on a paired iPhone (over Wi-Fi or cable), then launch it.
- * Usage: pnpm ios:install
+ * Usage: pnpm ios:install            install and launch
+ *        pnpm ios:install --console  …then stay attached and stream the app's console
+ *                                    output (e.g. `[perf]` lines) here until it exits
  */
 import { execFileSync } from 'child_process'
 import fs from 'fs'
@@ -10,6 +12,7 @@ import path from 'path'
 const root = path.join(import.meta.dirname, '..')
 const iosDir = path.join(root, 'ios')
 const bundleId = 'com.jeremypress.starlight'
+const attachConsole = process.argv.includes('--console')
 const appPath = path.join(iosDir, 'build/Build/Products/Debug-iphoneos/Starlight.app')
 
 function run(cmd: string, args: string[], cwd = root) {
@@ -63,7 +66,13 @@ run(
 
 try {
   run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', phone.identifier, appPath])
-  run('xcrun', ['devicectl', 'device', 'process', 'launch', '--device', phone.identifier, bundleId])
+  const launch = ['devicectl', 'device', 'process', 'launch', '--device', phone.identifier, '--terminate-existing']
+  if (attachConsole) {
+    console.log('\n✓ Installed — streaming the app console (Ctrl-C to stop)')
+    run('xcrun', [...launch, '--console', bundleId])
+    process.exit(0)
+  }
+  run('xcrun', [...launch, bundleId])
 } catch {
   console.error('\nCould not reach the phone. Unlock it and make sure it is on the same Wi-Fi as this Mac.')
   process.exit(1)

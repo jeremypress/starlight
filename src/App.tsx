@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Game } from './engine/index.ts'
+import { nativeLog } from './native/bridge.ts'
+import { nativeTicker } from './native/ticker.ts'
+import { nativeTapSource, setTouchCapture } from './native/taps.ts'
 import { PlayScene } from './game/PlayScene.ts'
 import { DEFAULT_GRAVITY, isNativeApp, onGravity, requestTiltPermission } from './input/tilt.ts'
 import type { Vec3 } from './input/gravityToTilt.ts'
@@ -12,6 +15,7 @@ export default function App() {
   const gameRef = useRef<Game | null>(null)
   const sceneRef = useRef<PlayScene | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const pauseButtonRef = useRef<HTMLButtonElement>(null)
   const [phase, setPhase] = useState<Phase>('permission')
   const [score, setScore] = useState(0)
   const currentGravityRef = useRef<Vec3 | null>(null)
@@ -65,6 +69,16 @@ export default function App() {
       width: 360,
       height: 640,
       background: '#000000',
+      // In the app, frames come from its display timer and taps from a native overlay
+      ticker: isNativeApp ? nativeTicker : undefined,
+      tapSource: isNativeApp ? nativeTapSource : undefined,
+      showFrameMeter: true, // debug: frame-time graph while we chase dropped frames
+      onFrameStats: (s, t) =>
+        nativeLog(
+          `[perf] fps=${s.fps.toFixed(0)} typical=${s.typicalMs.toFixed(1)}ms worst=${s.worstMs.toFixed(1)}ms ` +
+            `drops=${s.drops} dropsOnTap=${s.dropsOnTap} taps=${s.taps} ` +
+            `work=${t.worstWorkMs.toFixed(1)}ms touch=${t.worstTouchMs.toFixed(1)}ms`,
+        ),
     })
   }, [phase])
 
@@ -77,6 +91,13 @@ export default function App() {
       sceneRef.current = null
     }
   }, [])
+
+  // In the app, catch gameplay taps natively while playing (letting Pause through);
+  // in menus, let every touch reach the page so its buttons work.
+  useEffect(() => {
+    if (!isNativeApp) return
+    setTouchCapture(phase === 'playing', [pauseButtonRef.current])
+  }, [phase])
 
   const handlePause = () => {
     gameRef.current?.pause()
@@ -143,6 +164,7 @@ export default function App() {
       {/* Pause button — bottom right */}
       {phase === 'playing' && (
         <button
+          ref={pauseButtonRef}
           onClick={handlePause}
           style={{
             position: 'absolute',

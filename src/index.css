@@ -10,6 +10,11 @@ html, body, #root {
   overflow: hidden;
   background: #000;
   touch-action: none;
+  /* No iOS tap highlight, text selection or long-press callout over the game */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body {
