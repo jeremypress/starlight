@@ -30,18 +30,21 @@ The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game o
 
 ### Structure
 
+**`design/` belongs to the user; `src/` is yours.** `design/` holds only values the user edits to design the game, with no logic: `starlight.ldtk` (the level, edited in LDtk), `palette.ts` (colors, also edited with `pnpm palette`), `tuning.ts` (how the game plays: speeds, sizes, timings) and `haptics.ts` (haptic patterns). Game code reads from these. Don't change `design/` files on your own initiative; when the user wants control over something, add a clearly commented knob there and read it from `src/`. If the user may have a design file open in an editor (LDtk especially), ask them to close it before you edit it, or their next save will overwrite your change.
+
 - `src/main.tsx` — React root
 - `src/App.tsx` — Start/pause/game-over screens and calibration. Creates the engine `Game` with a `PlayScene` and mounts it to a `div` ref; React owns its lifecycle.
 - `src/engine/` — The engine: `Game` (canvas, game loop, fit-to-screen scaling, pause, debug frame meter), pluggable `Ticker` (what drives frames; default `requestAnimationFrame`) and `TapSource` (where taps come from; default canvas `touchstart`), the `Scene` interface (`update(dt)` / `draw(ctx)` / optional `resize()` / `onTap()` / `destroy()`), drawing helpers, image loading, math helpers. Everything is exported from `src/engine/index.ts`. Add new engine features here explicitly rather than inside game code.
 - `src/game/PlayScene.ts` — The main scene: ship, asteroids, starfield, HUD.
-- `src/game/*.ts` (asteroids, bolts, particles, haptics, difficulty, collision) — Pure gameplay logic. `haptics.ts` holds the game's haptic patterns, described platform-neutrally (intensity / sharpness / duration / fadeOut, see `src/engine/haptics.ts`) so an Android shell can play the same ones.
+- `src/game/*.ts` (asteroids, bolts, rings, particles, haptics, difficulty, collision) — Pure gameplay logic. Haptic patterns are described platform-neutrally (intensity / sharpness / duration / fadeOut, see `src/engine/haptics.ts`) so an Android shell can play the same ones.
+- `src/game/level.ts` + `src/game/ldtk.ts` — The level timeline (events keyed by distance scrolled) and the loader that builds it from `design/starlight.ldtk`. Each LDtk level is a section (fields Speed, Guns, RandomAsteroids), played bottom-first by world position; entities on the 24 px "Entities" layer are Asteroid (Size, Vx, Vy) and Ring. After the last section the endless random asteroid run takes over. New placeable things need an entity in LDtk, a case in `ldtk.ts`, and behavior in the game.
 - `src/native/` — The page side of the native bridge: `bridge.ts` (messages to the shell: `log`, `touchCapture`, `haptic`), `haptics.ts` (haptic patterns, played with Core Haptics in `ios/Starlight/HapticPlayer.swift`), `ticker.ts` (frames from the shell's display link), `taps.ts` (taps from the shell's touch overlay).
 - `src/input/` — Tilt input: CoreMotion gravity in the app, `deviceorientation` in the browser, measured relative to the calibrated pose.
 
 ### Key Design Decisions
 
 - Mobile only (touch + tilt). Don't add desktop support — no mouse/keyboard controls or desktop fallbacks.
-- Fixed 360×640 logical canvas (mobile portrait), scaled to fit with `image-rendering: pixelated`. Drawing helpers take center positions and round to whole pixels.
+- Fixed 360-wide logical canvas (mobile portrait, at least 640 tall, taller on taller screens). The canvas backing store is at screen resolution and drawn scaled up with smoothing off: art stays blocky, but positions snap to screen pixels rather than game pixels, so slow motion doesn't judder. Drawing helpers take center positions.
 - iOS browser gyroscope permission must be requested from a user gesture; this is handled in `App.tsx`. The native app needs no prompt and calibrates instantly on tap.
 - `index.html` disables zoom (`user-scalable=no`) and uses `viewport-fit=cover` for notch support.
 - `pnpm ios:install` builds and installs the native app on a paired iPhone over Wi-Fi.

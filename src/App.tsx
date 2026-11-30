@@ -5,7 +5,7 @@ import { nativeTicker } from './native/ticker.ts'
 import { nativeTapSource, setTouchCapture } from './native/taps.ts'
 import { nativeHaptics } from './native/haptics.ts'
 import { PlayScene } from './game/PlayScene.ts'
-import { PALETTE } from './game/palette.ts'
+import { PALETTE } from '../design/palette.ts'
 import { DEFAULT_GRAVITY, isNativeApp, onGravity, requestTiltPermission } from './input/tilt.ts'
 import type { Vec3 } from './input/gravityToTilt.ts'
 

@@ -19,10 +19,10 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt, START_SCROLL } from './difficulty.ts'
-import { PALETTE } from './palette.ts'
+import { PALETTE } from '../../design/palette.ts'
 import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings } from './level.ts'
 import { levelFromLdtk, type LdtkProject } from './ldtk.ts'
-import ldtkProject from '../levels/starlight.ldtk?raw'
+import ldtkProject from '../../design/starlight.ldtk?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
@@ -36,7 +36,7 @@ import type { Vec3 } from '../input/gravityToTilt.ts'
 
 const WIDTH = 360
 
-/** The level, designed in LDtk: src/levels/starlight.ldtk */
+/** The level, designed in LDtk: design/starlight.ldtk */
 const LEVEL = levelFromLdtk(JSON.parse(ldtkProject) as LdtkProject)
 
 const SHIP_START_X = 180

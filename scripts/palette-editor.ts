@@ -1,5 +1,5 @@
 /**
- * `pnpm palette`: a local page for editing src/game/palette.ts with color pickers.
+ * `pnpm palette`: a local page for editing design/palette.ts with color pickers.
  * Serves scripts/palette-editor.html and saves edits straight back into palette.ts.
  * If `pnpm dev` is running, Vite hot-reloads the change into the game.
  */
@@ -9,7 +9,7 @@ import { exec } from 'node:child_process'
 import path from 'node:path'
 import { parsePalette, serializePalette, validatePalette, type PaletteGroup } from './palette-format.ts'
 
-const PALETTE_PATH = path.join(import.meta.dirname, '..', 'src', 'game', 'palette.ts')
+const PALETTE_PATH = path.join(import.meta.dirname, '..', 'design', 'palette.ts')
 const HTML_PATH = path.join(import.meta.dirname, 'palette-editor.html')
 const PORT = 5174
 
@@ -37,7 +37,7 @@ const server = createServer(async (req, res) => {
       if (problems.length) return send(400, { error: problems.join('\n') })
       const source = await readFile(PALETTE_PATH, 'utf-8')
       await writeFile(PALETTE_PATH, serializePalette(source, groups))
-      console.log(`  Saved ${groups.reduce((n, g) => n + g.colors.length, 0)} colors to src/game/palette.ts`)
+      console.log(`  Saved ${groups.reduce((n, g) => n + g.colors.length, 0)} colors to design/palette.ts`)
       return send(200, { ok: true })
     }
     send(404, { error: 'Not found' })

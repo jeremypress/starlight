@@ -1,5 +1,5 @@
 /**
- * Reads and writes the `PALETTE` object in src/game/palette.ts as plain data, so the
+ * Reads and writes the `PALETTE` object in design/palette.ts as plain data, so the
  * palette editor can round-trip it. Only the lines between `export const PALETTE = {`
  * and `} as const` are touched; the rest of the file is kept as-is.
  */

@@ -6,7 +6,7 @@
  * Lots of simple pieces moving independently reads as "debris" to the eye.
  */
 
-import { PALETTE } from './palette.ts'
+import { PALETTE } from '../../design/palette.ts'
 
 export interface Particle {
   x: number
