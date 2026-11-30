@@ -56,7 +56,15 @@ final class HapticPlayer {
 
         do {
             let pattern = try CHHapticPattern(events: hapticEvents, parameterCurves: curves)
-            try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+            do {
+                try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+            } catch {
+                // iOS stops the engine when the app goes to the background or the phone locks,
+                // and restarting it from `stoppedHandler` fails while we're still backgrounded.
+                // So restart it here, now that we're in the foreground again, and retry once.
+                try engine.start()
+                try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+            }
         } catch {
             print("Haptic failed: \(error)")
         }
