@@ -1,6 +1,7 @@
 import {
   clamp,
   degToRad,
+  drawCircle,
   drawCircleOutline,
   drawImage,
   drawLine,
@@ -20,6 +21,7 @@ import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
+import { CLIP_SIZE, fire, fullAmmo, updateAmmo, type Ammo } from './ammo.ts'
 import { explosionHaptic, FIRE_HAPTIC } from './haptics.ts'
 import { particleAlpha, spawnExplosion, updateParticles, type Particle } from './particles.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
@@ -45,6 +47,10 @@ const TILT_PAD_MARGIN = 6 // gap from the screen edge (beyond the safe area)
 const TILT_PAD_RING = 4 // radius of the center ring the dot sits in when level
 const TILT_DOT_SIZE = 3
 const PAD_GREEN = '#1fa80f'
+const AMMO_DOT_RADIUS = 3 // ammo dots, in a row in the top-left corner
+const AMMO_DOT_GAP = 4
+const AMMO_MARGIN = 6 // gap from the screen edge (beyond the safe area)
+const AMMO_COLOR = '#00ffff' // same as the bolts
 
 interface Star {
   x: number
@@ -75,6 +81,7 @@ export class PlayScene implements Scene {
   private asteroids: Asteroid[] = []
   private bolts: Bolt[] = []
   private particles: Particle[] = []
+  private ammo: Ammo = fullAmmo()
   private shipImage: HTMLImageElement | null = null
   private unsubscribeGravity: () => void
 
@@ -135,6 +142,7 @@ export class PlayScene implements Scene {
     this.asteroids = []
     this.bolts = []
     this.particles = []
+    this.ammo = fullAmmo()
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
     this.scrollSpeed = START_SCROLL
@@ -152,6 +160,9 @@ export class PlayScene implements Scene {
   /** Tap to fire a laser bolt from the ship's nose. */
   onTap() {
     if (this.dead) return
+    const { ammo, fired } = fire(this.ammo)
+    this.ammo = ammo
+    if (!fired) return // clip empty, reloading
     this.bolts.push({ x: this.shipX, y: this.shipY - this.shipHeight() / 2 })
     this.haptic(FIRE_HAPTIC)
   }
@@ -193,6 +204,7 @@ export class PlayScene implements Scene {
     }
 
     this.bolts = updateBolts(this.bolts, dt)
+    this.ammo = updateAmmo(this.ammo, dt)
 
     // Spawn asteroids faster the further you've gone
     this.timeSinceLastSpawn += dt * 1000
@@ -265,6 +277,20 @@ export class PlayScene implements Scene {
   /** The HUD ("heads-up display"): info drawn on top of the game world. */
   private drawHud(ctx: CanvasRenderingContext2D) {
     this.drawTiltPad(ctx)
+    this.drawAmmo(ctx)
+  }
+
+  /** Ammo: one dot per shot in the top-left corner. Spent shots show as outlines. */
+  private drawAmmo(ctx: CanvasRenderingContext2D) {
+    const size = AMMO_DOT_RADIUS * 2 + 1
+    const left = this.safeArea.left + AMMO_MARGIN
+    const y = this.safeArea.top + AMMO_MARGIN + AMMO_DOT_RADIUS
+    for (let i = 0; i < CLIP_SIZE; i++) {
+      // Shots are spent from the right, so the row empties right to left and refills left to right
+      const x = left + AMMO_DOT_RADIUS + i * (size + AMMO_DOT_GAP)
+      if (i < this.ammo.shots) drawCircle(ctx, x, y, AMMO_DOT_RADIUS, AMMO_COLOR)
+      else drawCircleOutline(ctx, x, y, AMMO_DOT_RADIUS, AMMO_COLOR, 0.5)
+    }
   }
 
   /**

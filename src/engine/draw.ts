@@ -165,3 +165,27 @@ export function drawCircleOutline(
   }
   ctx.globalAlpha = 1
 }
+
+/**
+ * Filled pixel-art circle centered at (x, y): stacked 1px-tall rows, no anti-aliasing.
+ */
+export function drawCircle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  alpha = 1,
+) {
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  const cx = Math.round(x)
+  const cy = Math.round(y)
+  const r = Math.round(radius)
+  for (let dy = -r; dy <= r; dy++) {
+    // The +0.5 rounds the edge so small circles look round instead of diamond-shaped
+    const half = Math.floor(Math.sqrt((r + 0.5) ** 2 - dy * dy))
+    ctx.fillRect(cx - half, cy + dy, half * 2 + 1, 1)
+  }
+  ctx.globalAlpha = 1
+}
