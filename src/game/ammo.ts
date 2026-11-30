@@ -8,13 +8,12 @@
  *   so emptying it is a commitment.
  */
 
-export const CLIP_SIZE = 3
-/** Seconds after the last shot before an empty clip starts refilling. */
-export const EMPTY_RELOAD_PAUSE = 3
-/** Seconds after the last shot before a partly spent clip starts refilling. */
-export const PARTIAL_RELOAD_PAUSE = 1.5
-/** Seconds between each shot coming back during a reload. */
-export const RELOAD_STEP = 0.15
+import { GUNS } from '../../design/tuning.ts'
+
+export const CLIP_SIZE = GUNS.clipSize
+const EMPTY_RELOAD_PAUSE = GUNS.emptyReloadPause
+const PARTIAL_RELOAD_PAUSE = GUNS.partialReloadPause
+const RELOAD_STEP = GUNS.reloadStep
 
 export interface Ammo {
   /** Shots ready to fire, 0..CLIP_SIZE. */

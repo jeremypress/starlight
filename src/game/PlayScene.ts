@@ -18,7 +18,8 @@ import {
   type Scene,
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
-import { difficultyAt, START_SCROLL } from './difficulty.ts'
+import { difficultyAt } from './difficulty.ts'
+import { ENDLESS, SHIP, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
 import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings } from './level.ts'
 import { levelFromLdtk, type LdtkProject } from './ldtk.ts'
@@ -40,16 +41,16 @@ const WIDTH = 360
 const LEVEL = levelFromLdtk(JSON.parse(ldtkProject) as LdtkProject)
 
 const SHIP_START_X = 180
-const SHIP_START_FROM_BOTTOM = 140 // ship starts this far above the bottom edge
+const SHIP_START_FROM_BOTTOM = SHIP.startFromBottom
 const FALLBACK_SHIP_SIZE = 40 // red square used if ship.png is missing
 
-const MAX_TILT_X = 30 // degrees of left/right tilt for full sideways speed
-const MAX_TILT_FORWARD = 12 // degrees of forward tilt for full upward speed (tilting away is awkward, so less)
-const MAX_TILT_BACK = 15 // degrees of back tilt for full downward speed
-const MAX_SIDE_SPEED = 300 // px/s
-const MAX_VERTICAL_SPEED = 420 // px/s — faster, because the screen is about twice as tall as it is wide
-const MAX_BANK = degToRad(25)
-const SPEED_CHANGE = 60 // px/s per second: how quickly scroll speed eases to a new section's speed
+const MAX_TILT_X = SHIP.tiltForFullSide
+const MAX_TILT_FORWARD = SHIP.tiltForFullForward
+const MAX_TILT_BACK = SHIP.tiltForFullBack
+const MAX_SIDE_SPEED = SHIP.sideSpeed
+const MAX_VERTICAL_SPEED = SHIP.verticalSpeed
+const MAX_BANK = degToRad(SHIP.bankAngle)
+const SPEED_CHANGE = WORLD.speedChange
 
 // HUD layout
 const TILT_PAD_SIZE = 44 // tilt pad in the top-right corner
@@ -121,7 +122,7 @@ export class PlayScene implements Scene {
   private shipVelocityX = 0
   private shipRotation = 0
   private shipScaleY = 1
-  private scrollSpeed = START_SCROLL // px/s, ramps up automatically over time
+  private scrollSpeed = ENDLESS.startSpeed // px/s
   private distanceTraveled = 0
   private timeSinceLastSpawn = 0 // ms
   private dead = false
@@ -176,7 +177,7 @@ export class PlayScene implements Scene {
     this.ammo = fullAmmo()
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
-    this.scrollSpeed = START_SCROLL
+    this.scrollSpeed = ENDLESS.startSpeed
     this.shipX = SHIP_START_X
     this.shipY = this.height - SHIP_START_FROM_BOTTOM
     this.shipVelocityX = 0
@@ -237,10 +238,10 @@ export class PlayScene implements Scene {
 
     // Bank the ship with left/right tilt; stretch it with forward/back tilt to suggest pitching
     this.shipRotation = normX * MAX_BANK
-    this.shipScaleY = 1 + normY * 0.15
+    this.shipScaleY = 1 + normY * SHIP.pitchStretch
 
     // Stars scroll down with the world; sideways parallax opposite to the ship's motion
-    const parallaxX = -this.shipVelocityX * 0.3 * dt
+    const parallaxX = -this.shipVelocityX * WORLD.parallax * dt
     for (const star of this.stars) {
       star.y = wrap(star.y + this.scrollSpeed * dt, this.height)
       star.x = wrap(star.x + parallaxX, WIDTH)
@@ -274,7 +275,7 @@ export class PlayScene implements Scene {
       let nearest = Infinity
       for (const i of hitTargets) {
         const a = this.asteroids[i]
-        const vx = -this.shipVelocityX * 0.3 + a.vx
+        const vx = -this.shipVelocityX * WORLD.parallax + a.vx
         const vy = this.scrollSpeed + a.vy
         this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, vy))
         nearest = Math.min(nearest, Math.hypot(a.x - this.shipX, a.y - this.shipY))
@@ -426,7 +427,7 @@ export class PlayScene implements Scene {
       w,
       h,
       color: randomRockColor(),
-      vx: randomInt(-30, 30),
+      vx: randomInt(-ENDLESS.asteroidMaxDrift, ENDLESS.asteroidMaxDrift),
       vy: extraSpeed,
     })
   }

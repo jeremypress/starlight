@@ -6,13 +6,15 @@
  * opening.
  */
 
+import { RINGS } from '../../design/tuning.ts'
+
 /** Half-width and half-height of the ring's oval, px. */
-export const RING_RX = 36
-export const RING_RY = 9
+export const RING_RX = RINGS.width / 2
+export const RING_RY = RINGS.height / 2
 /** The ship's center must be within this far (sideways) of the ring's center to count as through. */
-export const RING_CATCH = RING_RX - 8
+export const RING_CATCH = RINGS.catchDistance
 /** How long the "got it" pop animation lasts, s. */
-export const RING_POP_TIME = 0.25
+export const RING_POP_TIME = RINGS.popTime
 
 export type RingState = 'ahead' | 'passed'
 

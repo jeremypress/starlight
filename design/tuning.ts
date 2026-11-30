@@ -1,0 +1,102 @@
+/**
+ * How the game plays. Design file: values only.
+ *
+ * Units: distances and sizes are game pixels (the screen is 360 wide), speeds are game
+ * pixels per second, times are seconds, angles are degrees.
+ *
+ * Per-section settings (scroll speed, guns, random asteroids) live in the LDtk level,
+ * not here.
+ */
+
+/** The player's ship and how tilting the phone steers it. */
+export const SHIP = {
+  /** Fastest sideways speed, reached at full left/right tilt. */
+  sideSpeed: 300,
+  /** Fastest up/down speed. Higher than sideways because the screen is about twice as tall as wide. */
+  verticalSpeed: 420,
+  /** Degrees of left/right tilt for full sideways speed. Lower = more sensitive. */
+  tiltForFullSide: 30,
+  /** Degrees of forward tilt (top away from you) for full upward speed. Kept low since tilting away is awkward. */
+  tiltForFullForward: 12,
+  /** Degrees of back tilt for full downward speed. */
+  tiltForFullBack: 15,
+  /** How far the ship banks (rotates) at full sideways tilt, degrees. */
+  bankAngle: 25,
+  /** How much the ship stretches at full forward/back tilt, to suggest pitching (0.15 = 15%). */
+  pitchStretch: 0.15,
+  /** Where the ship starts: this far above the bottom of the screen. */
+  startFromBottom: 140,
+}
+
+/** The scrolling world. */
+export const WORLD = {
+  /** How quickly the scroll speed eases to a new section's speed, px/s per second. */
+  speedChange: 60,
+  /**
+   * When you steer sideways, the world (stars, asteroids, rings) slides the other way at this
+   * fraction of your speed. It makes the ship feel like it's moving through space.
+   */
+  parallax: 0.3,
+}
+
+/** The endless asteroid run that starts after the level's last section. */
+export const ENDLESS = {
+  /** Scroll speed when the endless run starts… */
+  startSpeed: 80,
+  /** …rising steadily to this… */
+  maxSpeed: 320,
+  /** …over this many seconds, then staying there. */
+  rampTime: 300,
+  /** Random asteroids also fall faster than the scroll, rising from 0 to this over the same ramp. */
+  maxAsteroidExtraSpeed: 250,
+  /** Time between random asteroids at the start, ms… */
+  spawnIntervalStart: 800,
+  /** …shrinking toward this… */
+  spawnIntervalMin: 150,
+  /** …halving the gap between them every this many px scrolled. */
+  spawnHalvingDistance: 3000,
+  /** Random asteroid size range, px. */
+  asteroidWidth: { min: 20, max: 59 },
+  asteroidHeight: { min: 16, max: 45 },
+  /** Random asteroids drift sideways at up to this speed, either way. */
+  asteroidMaxDrift: 30,
+  /** Chance a random asteroid spawns anywhere; otherwise it spawns near the ship so you have to dodge. */
+  anywhereChance: 0.3,
+  /** How far from the ship the "near the ship" ones can spawn, sideways. */
+  nearShipSpread: 160,
+}
+
+/** Shooting. */
+export const GUNS = {
+  /** Shots in a full clip. */
+  clipSize: 3,
+  /** After emptying the clip: seconds before it starts refilling (you can't fire until it's full). */
+  emptyReloadPause: 3,
+  /** After a partly spent clip: seconds after your last shot before it starts refilling. */
+  partialReloadPause: 1.5,
+  /** Seconds between each shot coming back during a reload. */
+  reloadStep: 0.15,
+  /** Bolt speed, upward. */
+  boltSpeed: 700,
+  /** Bolt size, px. */
+  boltWidth: 3,
+  boltHeight: 12,
+}
+
+/** Asteroids placed in the level, by their Size field in LDtk: width × height, px. */
+export const ASTEROID_SIZES = {
+  small: { w: 24, h: 20 },
+  medium: { w: 40, h: 32 },
+  big: { w: 58, h: 44 },
+}
+
+/** Rings to fly through. */
+export const RINGS = {
+  /** Width and height of the ring's oval, px. */
+  width: 72,
+  height: 18,
+  /** Your ship's center must be within this far (sideways) of the ring's center to count. */
+  catchDistance: 28,
+  /** How long the "got it" pop animation lasts. */
+  popTime: 0.25,
+}

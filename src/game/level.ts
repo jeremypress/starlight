@@ -10,14 +10,10 @@
 
 // ---- Things that can be placed --------------------------------------------------------
 
-export type AsteroidSize = 'small' | 'medium' | 'big'
+import { ASTEROID_SIZES, ENDLESS } from '../../design/tuning.ts'
 
-/** Width × height of each asteroid size, px. */
-export const ASTEROID_SIZES: Record<AsteroidSize, { w: number; h: number }> = {
-  small: { w: 24, h: 20 },
-  medium: { w: 40, h: 32 },
-  big: { w: 58, h: 44 },
-}
+export { ASTEROID_SIZES }
+export type AsteroidSize = keyof typeof ASTEROID_SIZES
 
 export interface AsteroidThing {
   kind: 'asteroid'
@@ -46,7 +42,7 @@ export interface SectionSettings {
 }
 
 /** Used before the first section starts, and for any setting a level doesn't specify. */
-export const DEFAULT_SETTINGS: SectionSettings = { speed: 80, guns: true, randomAsteroids: false }
+export const DEFAULT_SETTINGS: SectionSettings = { speed: ENDLESS.startSpeed, guns: true, randomAsteroids: false }
 
 export type LevelEvent =
   /** Place `thing` at the top of the screen, centered at horizontal position `x`. */

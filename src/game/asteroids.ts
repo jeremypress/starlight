@@ -1,20 +1,16 @@
 /**
  * Pure functions for asteroid spawn logic — no engine or browser dependencies.
  */
+import { ENDLESS } from '../../design/tuning.ts'
 
 /**
- * Returns the number of milliseconds between asteroid spawns
- * based on how far the player has traveled (in pixels).
- *
- * Starts slow (~2s between spawns) and ramps up to fast (~400ms)
- * as distance increases.
+ * Milliseconds between random asteroid spawns, `distanceTraveled` px into the endless run.
+ * Starts at `spawnIntervalStart` and shrinks toward `spawnIntervalMin`, the gap above the
+ * minimum halving every `spawnHalvingDistance` px.
  */
 export function spawnIntervalMs(distanceTraveled: number): number {
-  const startInterval = 800
-  const minInterval = 150
-  // Every 3000px of distance, interval drops by half (exponential ramp)
-  const decay = Math.pow(0.5, distanceTraveled / 3000)
-  return minInterval + (startInterval - minInterval) * decay
+  const decay = Math.pow(0.5, distanceTraveled / ENDLESS.spawnHalvingDistance)
+  return ENDLESS.spawnIntervalMin + (ENDLESS.spawnIntervalStart - ENDLESS.spawnIntervalMin) * decay
 }
 
 /**
@@ -22,9 +18,11 @@ export function spawnIntervalMs(distanceTraveled: number): number {
  * Pixel-art style: blocky rectangles with integer sizes.
  */
 export function randomAsteroidSize(): { w: number; h: number } {
-  const w = 20 + Math.floor(Math.random() * 40) // 20–59
-  const h = 16 + Math.floor(Math.random() * 30) // 16–45
-  return { w, h }
+  const { asteroidWidth: w, asteroidHeight: h } = ENDLESS
+  return {
+    w: w.min + Math.floor(Math.random() * (w.max - w.min + 1)),
+    h: h.min + Math.floor(Math.random() * (h.max - h.min + 1)),
+  }
 }
 
 /**
@@ -33,12 +31,12 @@ export function randomAsteroidSize(): { w: number; h: number } {
  * Spread widens slightly so some asteroids still appear at the edges.
  */
 export function spawnXNearPlayer(playerX: number, gameWidth = 360): number {
-  // 30% chance: fully random position anywhere on screen
-  if (Math.random() < 0.3) {
+  // Some chance: fully random position anywhere on screen
+  if (Math.random() < ENDLESS.anywhereChance) {
     return Math.floor(Math.random() * gameWidth)
   }
-  // 70% chance: biased toward player with wider spread
-  const spread = 160
+  // Otherwise: biased toward the player
+  const spread = ENDLESS.nearShipSpread
   const offset = (Math.random() + Math.random() - 1) * spread
   return Math.max(0, Math.min(gameWidth, Math.floor(playerX + offset)))
 }

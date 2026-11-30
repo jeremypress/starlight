@@ -5,10 +5,11 @@
  * moves on its own every frame until it leaves the screen (or, later, hits something).
  */
 import { rectsOverlap, type Rect } from './collision.ts'
+import { GUNS } from '../../design/tuning.ts'
 
-export const BOLT_W = 3
-export const BOLT_H = 12
-export const BOLT_SPEED = 700 // px/s, upward
+export const BOLT_W = GUNS.boltWidth
+export const BOLT_H = GUNS.boltHeight
+export const BOLT_SPEED = GUNS.boltSpeed // px/s, upward
 
 export interface Bolt {
   /** Center position. */

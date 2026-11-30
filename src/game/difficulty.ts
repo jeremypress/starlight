@@ -1,15 +1,11 @@
-/** Scroll speed at the start of a run and once difficulty has fully ramped up, px/s. */
-export const START_SCROLL = 80
-export const MAX_SCROLL = 320
+import { ENDLESS } from '../../design/tuning.ts'
 
-/**
- * Difficulty parameters that ramp linearly over 5 minutes (300s), then cap.
- */
+/** Endless-run difficulty `elapsedSeconds` into it: ramps linearly over `ENDLESS.rampTime`, then caps. */
 export function difficultyAt(elapsedSeconds: number) {
-  const t = Math.min(elapsedSeconds, 300) / 300 // 0→1 over 5 minutes
+  const t = Math.min(elapsedSeconds, ENDLESS.rampTime) / ENDLESS.rampTime // 0→1
 
   return {
-    scrollSpeed: START_SCROLL + t * (MAX_SCROLL - START_SCROLL), // 80 → 320 px/s, automatic
-    asteroidExtraSpeed: t * 250, // 0 → 250 px/s on top of scroll speed
+    scrollSpeed: ENDLESS.startSpeed + t * (ENDLESS.maxSpeed - ENDLESS.startSpeed),
+    asteroidExtraSpeed: t * ENDLESS.maxAsteroidExtraSpeed, // on top of scroll speed
   }
 }
