@@ -20,7 +20,9 @@ import {
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { PALETTE } from './palette.ts'
-import { eventsReached, TECH_PREVIEW } from './level.ts'
+import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings } from './level.ts'
+import { levelFromLdtk, type LdtkProject } from './ldtk.ts'
+import ldtkProject from '../levels/starlight.ldtk?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
@@ -34,6 +36,9 @@ import type { Vec3 } from '../input/gravityToTilt.ts'
 
 const WIDTH = 360
 
+/** The level, designed in LDtk: src/levels/starlight.ldtk */
+const LEVEL = levelFromLdtk(JSON.parse(ldtkProject) as LdtkProject)
+
 const SHIP_START_X = 180
 const SHIP_START_FROM_BOTTOM = 140 // ship starts this far above the bottom edge
 const FALLBACK_SHIP_SIZE = 40 // red square used if ship.png is missing
@@ -44,6 +49,7 @@ const MAX_TILT_BACK = 15 // degrees of back tilt for full downward speed
 const MAX_SIDE_SPEED = 300 // px/s
 const MAX_VERTICAL_SPEED = 420 // px/s — faster, because the screen is about twice as tall as it is wide
 const MAX_BANK = degToRad(25)
+const SPEED_CHANGE = 60 // px/s per second: how quickly scroll speed eases to a new section's speed
 
 // HUD layout
 const TILT_PAD_SIZE = 44 // tilt pad in the top-right corner
@@ -70,8 +76,19 @@ interface Asteroid {
   w: number
   h: number
   color: string
-  /** Small sideways float, px/s. */
-  driftX: number
+  /** Velocity relative to the scrolling world, px/s. */
+  vx: number
+  vy: number
+}
+
+function randomRockColor(): string {
+  return randomInt(0, 1) === 0 ? PALETTE.rockMid : PALETTE.rockLight
+}
+
+/** Wrap a horizontal position so something `w` wide that leaves one side re-enters on the other. */
+function wrapAround(x: number, w: number): number {
+  const span = WIDTH + w
+  return wrap(x + w / 2, span) - w / 2
 }
 
 /** An asteroid's box by its top-left corner (asteroids store their center). */
@@ -86,8 +103,12 @@ export class PlayScene implements Scene {
   private bolts: Bolt[] = []
   private particles: Particle[] = []
   private rings: Ring[] = []
-  /** Random asteroids only start once the level script says so. */
-  private asteroidsOn = false
+  /** The current level section's settings (speed, guns, random asteroids). */
+  private settings: SectionSettings = DEFAULT_SETTINGS
+  /** Distance the level script has been run up to. Starts below 0 so events at 0 fire. */
+  private levelDistance = -1
+  /** Seconds since the level ended and the endless run began (drives its difficulty ramp). */
+  private endlessTime = 0
   private ammo: Ammo = fullAmmo()
   private shipImage: HTMLImageElement | null = null
   private unsubscribeGravity: () => void
@@ -103,7 +124,6 @@ export class PlayScene implements Scene {
   private scrollSpeed = START_SCROLL // px/s, ramps up automatically over time
   private distanceTraveled = 0
   private timeSinceLastSpawn = 0 // ms
-  private elapsedTime = 0 // s
   private dead = false
   /** Canvas height in game pixels — 640 or taller, depending on the phone's shape. */
   private height = 640
@@ -150,12 +170,13 @@ export class PlayScene implements Scene {
     this.bolts = []
     this.particles = []
     this.rings = []
-    this.asteroidsOn = false
+    this.settings = DEFAULT_SETTINGS
+    this.levelDistance = -1
+    this.endlessTime = 0
     this.ammo = fullAmmo()
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
     this.scrollSpeed = START_SCROLL
-    this.elapsedTime = 0
     this.shipX = SHIP_START_X
     this.shipY = this.height - SHIP_START_FROM_BOTTOM
     this.shipVelocityX = 0
@@ -168,7 +189,7 @@ export class PlayScene implements Scene {
 
   /** Tap to fire a laser bolt from the ship's nose. */
   onTap() {
-    if (this.dead) return
+    if (this.dead || !this.gunsOn()) return
     const { ammo, fired } = fire(this.ammo)
     this.ammo = ammo
     if (!fired) return // clip empty, reloading
@@ -196,18 +217,23 @@ export class PlayScene implements Scene {
     this.shipX = clamp(this.shipX + this.shipVelocityX * dt, halfW, WIDTH - halfW)
     this.shipY = clamp(this.shipY + shipVelocityY * dt, halfH, this.height - halfH)
 
-    // The world scrolls on its own, faster the longer you survive
-    this.elapsedTime += dt
-    const { scrollSpeed, asteroidExtraSpeed } = difficultyAt(this.elapsedTime)
-    this.scrollSpeed = scrollSpeed
-    const prevDistance = this.distanceTraveled
+    // The world scrolls on its own: at the level section's speed, then faster and faster
+    // once the level is over and the endless run begins
+    const endless = this.distanceTraveled >= LEVEL.length
+    if (endless) this.endlessTime += dt
+    const ramp = difficultyAt(this.endlessTime)
+    const targetSpeed = endless ? ramp.scrollSpeed : this.settings.speed
+    // Ease toward the target speed instead of jumping, so section changes feel smooth
+    this.scrollSpeed += clamp(targetSpeed - this.scrollSpeed, -SPEED_CHANGE * dt, SPEED_CHANGE * dt)
     this.distanceTraveled += this.scrollSpeed * dt
 
-    // Level script: start whatever the level has scheduled for the distance we just covered
-    for (const event of eventsReached(TECH_PREVIEW, prevDistance, this.distanceTraveled)) {
-      if (event.kind === 'ring') this.rings.push(newRing(event.x, -RING_RY))
-      if (event.kind === 'asteroids') this.asteroidsOn = true
+    // Level script: place whatever the level has for the distance we just covered
+    for (const event of eventsReached(LEVEL, this.levelDistance, this.distanceTraveled)) {
+      if (event.kind === 'section') this.settings = event.settings
+      else if (event.thing.kind === 'ring') this.rings.push(newRing(event.x, -RING_RY))
+      else this.spawnLevelAsteroid(event.x, event.thing)
     }
+    this.levelDistance = this.distanceTraveled
 
     // Bank the ship with left/right tilt; stretch it with forward/back tilt to suggest pitching
     this.shipRotation = normX * MAX_BANK
@@ -223,21 +249,22 @@ export class PlayScene implements Scene {
     this.bolts = updateBolts(this.bolts, dt)
     this.ammo = updateAmmo(this.ammo, dt)
 
-    // Spawn asteroids faster the further you've gone
-    if (this.asteroidsOn) this.timeSinceLastSpawn += dt * 1000
-    if (this.timeSinceLastSpawn >= spawnIntervalMs(this.distanceTraveled)) {
+    // Random asteroids (if the section wants them, and always in the endless run),
+    // spawning faster the further into the endless run you get
+    if (endless || this.settings.randomAsteroids) this.timeSinceLastSpawn += dt * 1000
+    const endlessDistance = Math.max(0, this.distanceTraveled - LEVEL.length)
+    if (this.timeSinceLastSpawn >= spawnIntervalMs(endlessDistance)) {
       this.timeSinceLastSpawn = 0
-      this.spawnAsteroid()
+      this.spawnAsteroid(ramp.asteroidExtraSpeed)
     }
 
     // Move asteroids and drop ones that left the screen
+    // (drifting off one side brings them back on the other)
     for (const a of this.asteroids) {
-      a.y += (this.scrollSpeed + asteroidExtraSpeed) * dt
-      a.x += parallaxX + a.driftX * dt
-      if (a.x < -30) a.x += 420
-      if (a.x > 390) a.x -= 420
+      a.y += (this.scrollSpeed + a.vy) * dt
+      a.x = wrapAround(a.x + parallaxX + a.vx * dt, a.w)
     }
-    this.asteroids = this.asteroids.filter((a) => a.y <= this.height + 60)
+    this.asteroids = this.asteroids.filter((a) => a.y <= this.height + 60 && a.y >= -300)
 
     // Bolts that hit an asteroid destroy it (and are used up). This runs before the ship
     // check, so shooting an asteroid in the nick of time saves you.
@@ -247,8 +274,8 @@ export class PlayScene implements Scene {
       let nearest = Infinity
       for (const i of hitTargets) {
         const a = this.asteroids[i]
-        const vx = -this.shipVelocityX * 0.3 + a.driftX
-        const vy = this.scrollSpeed + asteroidExtraSpeed
+        const vx = -this.shipVelocityX * 0.3 + a.vx
+        const vy = this.scrollSpeed + a.vy
         this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, vy))
         nearest = Math.min(nearest, Math.hypot(a.x - this.shipX, a.y - this.shipY))
       }
@@ -320,7 +347,7 @@ export class PlayScene implements Scene {
   /** The HUD ("heads-up display"): info drawn on top of the game world. */
   private drawHud(ctx: CanvasRenderingContext2D) {
     this.drawTiltPad(ctx)
-    this.drawAmmo(ctx)
+    if (this.gunsOn()) this.drawAmmo(ctx)
   }
 
   /** Ammo: one dot per shot in the top-left corner. Spent shots show as outlines. */
@@ -385,16 +412,29 @@ export class PlayScene implements Scene {
     ]
   }
 
-  private spawnAsteroid() {
+  /** Guns follow the section's setting, and are always on in the endless run. */
+  private gunsOn(): boolean {
+    return this.settings.guns || this.distanceTraveled >= LEVEL.length
+  }
+
+  /** A random asteroid near the player, falling `extraSpeed` px/s faster than the world. */
+  private spawnAsteroid(extraSpeed: number) {
     const { w, h } = randomAsteroidSize()
     this.asteroids.push({
       x: spawnXNearPlayer(this.shipX),
       y: -h,
       w,
       h,
-      color: randomInt(0, 1) === 0 ? PALETTE.rockMid : PALETTE.rockLight,
-      driftX: randomInt(-30, 30),
+      color: randomRockColor(),
+      vx: randomInt(-30, 30),
+      vy: extraSpeed,
     })
+  }
+
+  /** An asteroid placed by the level map, entering at the top of the screen. */
+  private spawnLevelAsteroid(x: number, thing: AsteroidThing) {
+    const { w, h } = ASTEROID_SIZES[thing.size]
+    this.asteroids.push({ x, y: -h / 2, w, h, color: randomRockColor(), vx: thing.vx, vy: thing.vy })
   }
 
   private die() {

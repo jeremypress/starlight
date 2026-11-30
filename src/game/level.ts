@@ -1,38 +1,71 @@
 /**
- * The level script — pure data plus a tiny runner, no engine or browser dependencies.
+ * The level timeline: what the game plays, whatever tool the level was designed in.
+ * Pure logic, no engine or browser dependencies.
  *
- * A designed level is a timeline: "when the world has scrolled this far, do this". Events
- * are keyed by distance (px scrolled), not time, so spacing on screen stays the same even
- * if the scroll speed changes. Edit `TECH_PREVIEW` to rearrange the level.
+ * A level is a list of events keyed by distance (px the world has scrolled): "a section
+ * starts here", "put an asteroid at the top of the screen here". Keying by distance rather
+ * than time keeps spacing on screen the same even when the scroll speed changes.
+ * Levels are designed in LDtk; src/game/ldtk.ts turns the LDtk file into a `Level`.
  */
+
+// ---- Things that can be placed --------------------------------------------------------
+
+export type AsteroidSize = 'small' | 'medium' | 'big'
+
+/** Width × height of each asteroid size, px. */
+export const ASTEROID_SIZES: Record<AsteroidSize, { w: number; h: number }> = {
+  small: { w: 24, h: 20 },
+  medium: { w: 40, h: 32 },
+  big: { w: 58, h: 44 },
+}
+
+export interface AsteroidThing {
+  kind: 'asteroid'
+  size: AsteroidSize
+  /** Sideways speed, px/s. Negative drifts left, positive drifts right. */
+  vx: number
+  /** Speed relative to the scrolling world, px/s. Positive falls toward you faster than the scroll; negative lags behind it. */
+  vy: number
+}
+
+export interface RingThing {
+  kind: 'ring'
+}
+
+export type Thing = AsteroidThing | RingThing
+
+// ---- Sections and the timeline --------------------------------------------------------
+
+export interface SectionSettings {
+  /** Scroll speed, px/s. The game eases to it rather than jumping. */
+  speed: number
+  /** Whether tapping fires. Off hides the ammo dots too. */
+  guns: boolean
+  /** Whether random asteroids keep falling, on top of the placed ones. */
+  randomAsteroids: boolean
+}
+
+/** Used before the first section starts, and for any setting a level doesn't specify. */
+export const DEFAULT_SETTINGS: SectionSettings = { speed: 80, guns: true, randomAsteroids: false }
 
 export type LevelEvent =
-  /** A ring to fly through, appearing at the top of the screen at horizontal position `x`. */
-  | { at: number; kind: 'ring'; x: number }
-  /** Random asteroids start falling from here on. */
-  | { at: number; kind: 'asteroids' }
+  /** Place `thing` at the top of the screen, centered at horizontal position `x`. */
+  | { at: number; kind: 'spawn'; x: number; thing: Thing }
+  /** A section starts: switch to its settings. */
+  | { at: number; kind: 'section'; name: string; settings: SectionSettings }
 
-/**
- * The tech preview level. For reference: the world scrolls about 80 px/s at the start, and
- * a ring takes about 6 seconds to fall from the top of the screen to the ship.
- * The screen is 360 px wide; the ship starts at x = 180.
- */
-export const TECH_PREVIEW: LevelEvent[] = [
-  // Flying lesson: one ring right in front of you, so you see what a ring is
-  { at: 100, kind: 'ring', x: 180 },
-  // Another, off to the left: you have to steer to make it
-  { at: 300, kind: 'ring', x: 100 },
-  // Two close together, right then left
-  { at: 520, kind: 'ring', x: 270 },
-  { at: 600, kind: 'ring', x: 90 },
-  // Then the old endless asteroid run takes over
-  { at: 900, kind: 'asteroids' },
-]
+export interface Level {
+  /** Sorted by `at`: the distance scrolled, px, when the event happens. */
+  events: LevelEvent[]
+  /** Total distance of all sections, px. After this the endless asteroid run takes over. */
+  length: number
+}
 
 /**
  * Events whose distance was reached during this frame: after `from`, up to and including `to`.
- * Call it every frame with last frame's distance and this frame's.
+ * Call it every frame with last frame's distance and this frame's. (Events at distance 0 are
+ * included when `from` is below 0, so start a run with `from = -1`.)
  */
-export function eventsReached(level: LevelEvent[], from: number, to: number): LevelEvent[] {
-  return level.filter((e) => e.at > from && e.at <= to)
+export function eventsReached(level: Level, from: number, to: number): LevelEvent[] {
+  return level.events.filter((e) => e.at > from && e.at <= to)
 }
