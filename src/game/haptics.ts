@@ -38,3 +38,9 @@ export function explosionHaptic(distance: number): HapticPattern {
     },
   ]
 }
+
+/** Flying through a ring: two quick bright taps, a little "ding-ding" reward. */
+export const RING_HAPTIC: HapticPattern = [
+  { time: 0, intensity: 0.6, sharpness: 0.9 },
+  { time: 0.07, intensity: 0.9, sharpness: 1 },
+]

@@ -1,6 +1,6 @@
 import type { SafeArea, Scene } from './Scene.ts'
 import { DROP_FACTOR, FrameStats, type FrameSummary } from './frameStats.ts'
-import { drawRect, drawText } from './draw.ts'
+import { drawRect, drawText, setSubpixels } from './draw.ts'
 import { animationFrameTicker, type Ticker } from './ticker.ts'
 import { touchTapSource, type TapSource } from './taps.ts'
 
@@ -38,10 +38,10 @@ export interface WorkTiming {
  *   3. clears the screen and asks the scene to `draw()` everything in its new position.
  * Multiplying speeds by `dt` keeps movement the same speed whether the phone runs at 60 or 120 fps.
  *
- * The canvas is `width` pixels wide inside, and at least `height` tall — on taller screens
+ * The game is `width` game pixels wide, and at least `height` tall — on taller screens
  * (most phones) it gets taller so it fills the whole display edge to edge, with no black bars.
- * It's then stretched with CSS to fill the screen. `image-rendering: pixelated` makes that
- * stretch blocky, not blurry.
+ * The canvas itself matches the screen's real resolution and draws everything scaled up, with
+ * smoothing off so sprites stay blocky, not blurry.
  */
 export class Game {
   readonly canvas: HTMLCanvasElement
@@ -61,6 +61,9 @@ export class Game {
   private worstTouchMs = 0
   private tappedThisFrame = false
   private safeAreaTop = 0
+  /** Logical size in game pixels (the canvas itself is bigger: one canvas pixel per screen pixel). */
+  private width: number
+  private height: number
   /** Invisible element padded by the CSS safe-area insets, so we can measure them. */
   private readonly safeAreaProbe: HTMLDivElement
 
@@ -69,6 +72,8 @@ export class Game {
     private readonly scene: Scene,
     private readonly options: GameOptions,
   ) {
+    this.width = options.width
+    this.height = options.height
     this.canvas = document.createElement('canvas')
     this.canvas.width = options.width
     this.canvas.height = options.height
@@ -146,7 +151,7 @@ export class Game {
     if (!this.paused) this.scene.update(dt)
 
     this.ctx.fillStyle = this.options.background
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height)
+    this.ctx.fillRect(0, 0, this.width, this.height)
     this.scene.draw(this.ctx)
     if (this.options.showFrameMeter) this.drawFrameMeter()
     this.worstWorkMs = Math.max(this.worstWorkMs, performance.now() - workStart)
@@ -161,15 +166,26 @@ export class Game {
     if (clientWidth === 0 || clientHeight === 0) return
     const width = this.options.width
     const height = Math.max(this.options.height, Math.round((width * clientHeight) / clientWidth))
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width
-      this.canvas.height = height
-    }
-    this.ctx.imageSmoothingEnabled = false // keep scaled sprites crisp (resizing resets this)
+    this.width = width
+    this.height = height
 
     const scale = Math.min(clientWidth / width, clientHeight / height)
     const w = width * scale
     const h = height * scale
+
+    // The canvas has one pixel per *screen* pixel (about 3 per game pixel), and everything is
+    // drawn scaled up by `k`. Art stays blocky, but things can move in screen-pixel steps
+    // instead of jumping a whole game pixel at a time, so slow motion looks smooth.
+    const screenW = Math.round(w * devicePixelRatio)
+    const screenH = Math.round(h * devicePixelRatio)
+    if (this.canvas.width !== screenW || this.canvas.height !== screenH) {
+      this.canvas.width = screenW
+      this.canvas.height = screenH
+    }
+    const k = screenW / width
+    this.ctx.setTransform(k, 0, 0, k, 0, 0)
+    this.ctx.imageSmoothingEnabled = false // keep scaled sprites crisp (resizing resets this)
+    setSubpixels(k)
     this.canvas.style.width = `${w}px`
     this.canvas.style.height = `${h}px`
     this.canvas.style.left = `${(clientWidth - w) / 2}px`

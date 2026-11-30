@@ -41,6 +41,9 @@ export const PALETTE = {
   bolt: '#ff0000', // Player shots and ammo pips
   laser: '#7dff6a', // Enemy shots
 
+  // == Pickups ==
+  ring: '#4fd8ff', // Rings to fly through
+
   // == Fire ==
   fireWhite: '#ffffff', // Explosion core, engine
   fireYellow: '#ffcf4a', // Explosion middle

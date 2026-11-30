@@ -3,6 +3,7 @@ import {
   degToRad,
   drawCircle,
   drawCircleOutline,
+  drawEllipseOutline,
   drawImage,
   drawLine,
   drawRect,
@@ -19,11 +20,13 @@ import {
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt, START_SCROLL } from './difficulty.ts'
 import { PALETTE } from './palette.ts'
+import { eventsReached, TECH_PREVIEW } from './level.ts'
+import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
 import { CLIP_SIZE, fire, fullAmmo, updateAmmo, type Ammo } from './ammo.ts'
-import { explosionHaptic, FIRE_HAPTIC } from './haptics.ts'
+import { explosionHaptic, FIRE_HAPTIC, RING_HAPTIC } from './haptics.ts'
 import { particleAlpha, spawnExplosion, updateParticles, type Particle } from './particles.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
@@ -82,6 +85,9 @@ export class PlayScene implements Scene {
   private asteroids: Asteroid[] = []
   private bolts: Bolt[] = []
   private particles: Particle[] = []
+  private rings: Ring[] = []
+  /** Random asteroids only start once the level script says so. */
+  private asteroidsOn = false
   private ammo: Ammo = fullAmmo()
   private shipImage: HTMLImageElement | null = null
   private unsubscribeGravity: () => void
@@ -143,6 +149,8 @@ export class PlayScene implements Scene {
     this.asteroids = []
     this.bolts = []
     this.particles = []
+    this.rings = []
+    this.asteroidsOn = false
     this.ammo = fullAmmo()
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
@@ -184,6 +192,7 @@ export class PlayScene implements Scene {
     const shipVelocityY = normY * MAX_VERTICAL_SPEED
     const halfW = this.shipWidth() / 2
     const halfH = this.shipHeight() / 2
+    const prevShipY = this.shipY
     this.shipX = clamp(this.shipX + this.shipVelocityX * dt, halfW, WIDTH - halfW)
     this.shipY = clamp(this.shipY + shipVelocityY * dt, halfH, this.height - halfH)
 
@@ -191,7 +200,14 @@ export class PlayScene implements Scene {
     this.elapsedTime += dt
     const { scrollSpeed, asteroidExtraSpeed } = difficultyAt(this.elapsedTime)
     this.scrollSpeed = scrollSpeed
+    const prevDistance = this.distanceTraveled
     this.distanceTraveled += this.scrollSpeed * dt
+
+    // Level script: start whatever the level has scheduled for the distance we just covered
+    for (const event of eventsReached(TECH_PREVIEW, prevDistance, this.distanceTraveled)) {
+      if (event.kind === 'ring') this.rings.push(newRing(event.x, -RING_RY))
+      if (event.kind === 'asteroids') this.asteroidsOn = true
+    }
 
     // Bank the ship with left/right tilt; stretch it with forward/back tilt to suggest pitching
     this.shipRotation = normX * MAX_BANK
@@ -208,7 +224,7 @@ export class PlayScene implements Scene {
     this.ammo = updateAmmo(this.ammo, dt)
 
     // Spawn asteroids faster the further you've gone
-    this.timeSinceLastSpawn += dt * 1000
+    if (this.asteroidsOn) this.timeSinceLastSpawn += dt * 1000
     if (this.timeSinceLastSpawn >= spawnIntervalMs(this.distanceTraveled)) {
       this.timeSinceLastSpawn = 0
       this.spawnAsteroid()
@@ -242,6 +258,20 @@ export class PlayScene implements Scene {
     }
     this.particles = updateParticles(this.particles, dt, this.scrollSpeed)
 
+    // Rings scroll down with the world and are judged as they pass the ship
+    for (const ring of this.rings) {
+      const prevRingY = ring.y
+      ring.y += this.scrollSpeed * dt
+      ring.x += parallaxX // shift sideways with the world, like stars and asteroids
+      if (ring.state === 'passed') ring.popTimer += dt
+      const state = judgeRing(ring, prevRingY, prevShipY, this.shipX, this.shipY)
+      if (state === 'passed' && ring.state === 'ahead') this.haptic(RING_HAPTIC)
+      ring.state = state
+    }
+    this.rings = this.rings.filter(
+      (r) => r.y <= this.height + RING_RY && !(r.state === 'passed' && r.popTimer >= RING_POP_TIME),
+    )
+
     // Did an asteroid hit the ship?
     const shipTri = this.shipTriangle()
     if (this.asteroids.some((a) => triangleRectOverlap(shipTri, asteroidRect(a)))) this.die()
@@ -251,6 +281,7 @@ export class PlayScene implements Scene {
     for (const star of this.stars) {
       drawRect(ctx, star.x, star.y, star.size, star.size, star.color)
     }
+    this.drawRings(ctx, 'back') // far half behind the ship...
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
     }
@@ -272,7 +303,18 @@ export class PlayScene implements Scene {
       drawRect(ctx, this.shipX, this.shipY, FALLBACK_SHIP_SIZE, FALLBACK_SHIP_SIZE, PALETTE.ship, alpha)
     }
 
+    this.drawRings(ctx, 'front') // ...near half in front, so the ship flies *through*
+
     this.drawHud(ctx)
+  }
+
+  /** Rings: bright until you fly through, then a white pop that grows and vanishes. */
+  private drawRings(ctx: CanvasRenderingContext2D, part: 'back' | 'front') {
+    for (const r of this.rings) {
+      const grow = r.state === 'passed' ? 1 + (r.popTimer / RING_POP_TIME) * 0.6 : 1
+      const color = r.state === 'passed' ? PALETTE.fireWhite : PALETTE.ring
+      drawEllipseOutline(ctx, r.x, r.y, RING_RX * grow, RING_RY * grow, color, { thickness: 2, part })
+    }
   }
 
   /** The HUD ("heads-up display"): info drawn on top of the game world. */

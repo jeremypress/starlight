@@ -2,7 +2,7 @@
 export { Game, type GameOptions, type WorkTiming } from './Game.ts'
 export type { SafeArea, Scene } from './Scene.ts'
 export { loadImage } from './assets.ts'
-export { drawCircle, drawCircleOutline, drawImage, drawLine, drawRect, drawRectOutline, drawText, type TextStyle } from './draw.ts'
+export { drawCircle, drawCircleOutline, drawEllipseOutline, drawImage, drawLine, drawRect, drawRectOutline, drawText, type TextStyle } from './draw.ts'
 export { clamp, degToRad, randomFloat, randomInt, wrap } from './math.ts'
 export { FrameStats, type FrameSample, type FrameSummary } from './frameStats.ts'
 export { animationFrameTicker, type Ticker } from './ticker.ts'

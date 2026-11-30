@@ -1,7 +1,22 @@
 /**
- * Drawing helpers. Positions are the *center* of the shape, and coordinates are
- * rounded to whole pixels so nothing lands between pixels and smears.
+ * Drawing helpers. Positions are the *center* of the shape.
+ *
+ * Shapes are whole game pixels in size, but moving things are placed to the nearest *screen*
+ * pixel (there are about 3 per game pixel). Snapping positions to whole game pixels made slow
+ * movement visibly stutter: at 80 px/s and 60 fps things moved 1, 1, then 2 game pixels a frame.
  */
+
+/** Screen pixels per game pixel, set by `Game` when the screen size is known. */
+let subpixels = 1
+
+export function setSubpixels(perGamePixel: number) {
+  subpixels = perGamePixel
+}
+
+/** Round a game-pixel position to the nearest screen pixel. */
+function snap(v: number): number {
+  return Math.round(v * subpixels) / subpixels
+}
 
 /** A flat-colored rectangle centered on (x, y). */
 export function drawRect(
@@ -15,7 +30,7 @@ export function drawRect(
 ) {
   ctx.globalAlpha = alpha
   ctx.fillStyle = color
-  ctx.fillRect(Math.round(x - w / 2), Math.round(y - h / 2), Math.round(w), Math.round(h))
+  ctx.fillRect(snap(x - w / 2), snap(y - h / 2), Math.round(w), Math.round(h))
   ctx.globalAlpha = 1
 }
 
@@ -32,7 +47,7 @@ export function drawImage(
 ) {
   ctx.save()
   ctx.globalAlpha = alpha
-  ctx.translate(Math.round(x), Math.round(y)) // move the origin to the image's center...
+  ctx.translate(snap(x), snap(y)) // move the origin to the image's center...
   ctx.rotate(rotation) // ...so rotating and scaling happen around that center
   ctx.scale(scaleX, scaleY)
   ctx.drawImage(img, -img.width / 2, -img.height / 2)
@@ -188,4 +203,72 @@ export function drawCircle(
     ctx.fillRect(cx - half, cy + dy, half * 2 + 1, 1)
   }
   ctx.globalAlpha = 1
+}
+
+/** Ellipse outlines already drawn, as small images, so each shape is only built once. */
+const ellipseCache = new Map<string, HTMLCanvasElement>()
+
+/**
+ * A pixel-art ellipse outline centered on (x, y), `thickness` pixels wide.
+ * `part` draws only the far ('back', top) or near ('front', bottom) half. Drawing the back
+ * half before a sprite and the front half after it makes the sprite look like it's
+ * passing *through* the ring.
+ *
+ * The outline is hundreds of single pixels, so it's built once into a small offscreen image
+ * per size/color and then drawn as one image each frame.
+ */
+export function drawEllipseOutline(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  color: string,
+  { thickness = 1, part = 'all' }: { thickness?: number; part?: 'all' | 'back' | 'front' } = {},
+) {
+  const a = Math.round(rx)
+  const b = Math.round(ry)
+  const key = `${a},${b},${color},${thickness},${part}`
+  let image = ellipseCache.get(key)
+  if (!image) {
+    if (ellipseCache.size > 64) ellipseCache.clear() // growing animations make many sizes
+    image = buildEllipseOutline(a, b, color, thickness, part)
+    ellipseCache.set(key, image)
+  }
+  ctx.drawImage(image, snap(x) - a, snap(y) - b)
+}
+
+function buildEllipseOutline(
+  rx: number,
+  ry: number,
+  color: string,
+  thickness: number,
+  part: 'all' | 'back' | 'front',
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = rx * 2 + 1
+  canvas.height = ry * 2 + 1
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = color
+  const plot = (ox: number, oy: number) => {
+    if ((part === 'back' && oy >= 0) || (part === 'front' && oy < 0)) return
+    ctx.fillRect(rx + ox, ry + oy, 1, 1)
+  }
+  for (let t = 0; t < thickness; t++) {
+    const a = rx - t
+    const b = ry - t
+    if (a <= 0 || b <= 0) break
+    // Step along x for the flat top/bottom and along y for the steep sides, so there are no gaps
+    for (let ox = -a; ox <= a; ox++) {
+      const oy = Math.round(b * Math.sqrt(1 - (ox / a) ** 2))
+      plot(ox, oy)
+      plot(ox, -oy)
+    }
+    for (let oy = -b; oy <= b; oy++) {
+      const ox = Math.round(a * Math.sqrt(1 - (oy / b) ** 2))
+      plot(ox, oy)
+      plot(-ox, oy)
+    }
+  }
+  return canvas
 }
