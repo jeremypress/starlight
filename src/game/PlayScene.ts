@@ -18,6 +18,7 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt, START_SCROLL } from './difficulty.ts'
+import { PALETTE } from './palette.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
@@ -46,17 +47,17 @@ const TILT_PAD_SIZE = 44 // tilt pad in the top-right corner
 const TILT_PAD_MARGIN = 6 // gap from the screen edge (beyond the safe area)
 const TILT_PAD_RING = 4 // radius of the center ring the dot sits in when level
 const TILT_DOT_SIZE = 3
-const PAD_GREEN = '#1fa80f'
+const TILT_PAD_COLOR = PALETTE.ship // red: it shows what your ship is doing
 const AMMO_DOT_RADIUS = 3 // ammo dots, in a row in the top-left corner
 const AMMO_DOT_GAP = 4
 const AMMO_MARGIN = 6 // gap from the screen edge (beyond the safe area)
-const AMMO_COLOR = '#00ffff' // same as the bolts
+const AMMO_COLOR = PALETTE.bolt // same as the bolts
 
 interface Star {
   x: number
   y: number
   size: number
-  alpha: number
+  color: string
 }
 
 interface Asteroid {
@@ -116,7 +117,7 @@ export class PlayScene implements Scene {
         x: randomInt(0, WIDTH),
         y: randomInt(0, this.height),
         size: randomInt(1, 3),
-        alpha: randomFloat(0.4, 1),
+        color: randomFloat(0, 1) < 0.3 ? PALETTE.starBright : PALETTE.star, // flat colors, no see-through
       })
     }
     loadImage('sprites/ship.png').then((img) => (this.shipImage = img))
@@ -248,7 +249,7 @@ export class PlayScene implements Scene {
 
   draw(ctx: CanvasRenderingContext2D) {
     for (const star of this.stars) {
-      drawRect(ctx, star.x, star.y, star.size, star.size, '#ffffff', star.alpha)
+      drawRect(ctx, star.x, star.y, star.size, star.size, star.color)
     }
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
@@ -257,7 +258,7 @@ export class PlayScene implements Scene {
       drawRect(ctx, p.x, p.y, p.size, p.size, p.color, particleAlpha(p))
     }
     for (const b of this.bolts) {
-      drawRect(ctx, b.x, b.y, BOLT_W, BOLT_H, '#00ffff')
+      drawRect(ctx, b.x, b.y, BOLT_W, BOLT_H, PALETTE.bolt)
     }
 
     const alpha = this.dead ? 0.4 : 1
@@ -268,7 +269,7 @@ export class PlayScene implements Scene {
         alpha,
       })
     } else {
-      drawRect(ctx, this.shipX, this.shipY, FALLBACK_SHIP_SIZE, FALLBACK_SHIP_SIZE, '#ff0000', alpha)
+      drawRect(ctx, this.shipX, this.shipY, FALLBACK_SHIP_SIZE, FALLBACK_SHIP_SIZE, PALETTE.ship, alpha)
     }
 
     this.drawHud(ctx)
@@ -301,8 +302,8 @@ export class PlayScene implements Scene {
     const half = TILT_PAD_SIZE / 2
     const padX = WIDTH - this.safeArea.right - TILT_PAD_MARGIN - half
     const padY = this.safeArea.top + TILT_PAD_MARGIN + half
-    drawRectOutline(ctx, padX, padY, TILT_PAD_SIZE, TILT_PAD_SIZE, PAD_GREEN)
-    drawCircleOutline(ctx, padX, padY, TILT_PAD_RING, PAD_GREEN)
+    drawRectOutline(ctx, padX, padY, TILT_PAD_SIZE, TILT_PAD_SIZE, TILT_PAD_COLOR)
+    drawCircleOutline(ctx, padX, padY, TILT_PAD_RING, TILT_PAD_COLOR)
 
     // Diagonals from each corner toward the ring, stopping short of it
     const gap = TILT_PAD_RING + 3
@@ -313,14 +314,14 @@ export class PlayScene implements Scene {
         padY + sy * (half - 1),
         padX + sx * gap * Math.SQRT1_2,
         padY + sy * gap * Math.SQRT1_2,
-        PAD_GREEN,
+        TILT_PAD_COLOR,
         0.6,
       )
     }
 
     // Full tilt puts the dot just inside the box edge
     const reach = half - TILT_DOT_SIZE
-    drawRect(ctx, padX + this.normX * reach, padY + this.normY * reach, TILT_DOT_SIZE, TILT_DOT_SIZE, PAD_GREEN)
+    drawRect(ctx, padX + this.normX * reach, padY + this.normY * reach, TILT_DOT_SIZE, TILT_DOT_SIZE, TILT_PAD_COLOR)
   }
 
   private shipWidth(): number {
@@ -344,13 +345,12 @@ export class PlayScene implements Scene {
 
   private spawnAsteroid() {
     const { w, h } = randomAsteroidSize()
-    const grey = randomInt(0x55, 0x99).toString(16)
     this.asteroids.push({
       x: spawnXNearPlayer(this.shipX),
       y: -h,
       w,
       h,
-      color: `#${grey}${grey}${grey}`,
+      color: randomInt(0, 1) === 0 ? PALETTE.rockMid : PALETTE.rockLight,
       driftX: randomInt(-30, 30),
     })
   }

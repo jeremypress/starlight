@@ -5,6 +5,7 @@ import { nativeTicker } from './native/ticker.ts'
 import { nativeTapSource, setTouchCapture } from './native/taps.ts'
 import { nativeHaptics } from './native/haptics.ts'
 import { PlayScene } from './game/PlayScene.ts'
+import { PALETTE } from './game/palette.ts'
 import { DEFAULT_GRAVITY, isNativeApp, onGravity, requestTiltPermission } from './input/tilt.ts'
 import type { Vec3 } from './input/gravityToTilt.ts'
 
@@ -73,7 +74,7 @@ export default function App() {
     gameRef.current = new Game(containerRef.current, scene, {
       width: 360,
       height: 640,
-      background: '#000000',
+      background: PALETTE.space,
       // In the app, frames come from its display timer and taps from a native overlay
       ticker: isNativeApp ? nativeTicker : undefined,
       tapSource: isNativeApp ? nativeTapSource : undefined,

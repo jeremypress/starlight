@@ -8,7 +8,7 @@ html, body, #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #000;
+  background: var(--space, #000); /* set from PALETTE.space in main.tsx */
   touch-action: none;
   /* No iOS tap highlight, text selection or long-press callout over the game */
   -webkit-tap-highlight-color: transparent;

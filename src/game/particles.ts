@@ -6,6 +6,8 @@
  * Lots of simple pieces moving independently reads as "debris" to the eye.
  */
 
+import { PALETTE } from './palette.ts'
+
 export interface Particle {
   x: number
   y: number
@@ -19,7 +21,7 @@ export interface Particle {
   maxLife: number
 }
 
-const FIRE_COLORS = ['#ffcc00', '#ff8800', '#ffffff']
+const FIRE_COLORS = [PALETTE.fireYellow, PALETTE.fireOrange, PALETTE.fireWhite]
 const DRAG = 3 // per second: how quickly debris slows down
 
 /**
