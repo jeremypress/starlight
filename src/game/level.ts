@@ -63,12 +63,10 @@ export interface LevelSection {
   /** Distance into the level where the section starts, px. */
   start: number
   length: number
+  /** Ignored for transition sections. */
   speed: number
-  /**
-   * Length of the transition zone at the section's start, px. Across it, speed blends from the
-   * previous section's speed to this one's. 0 = an instant switch.
-   */
-  transition: number
+  /** A transition section has no speed of its own: across it, speed blends from the section before to the one after. */
+  isTransition: boolean
 }
 
 export interface Level {
@@ -81,9 +79,10 @@ export interface Level {
 }
 
 /**
- * Scroll speed when the ship is `distance` px into the level. Inside a section's transition
- * zone it blends linearly from the previous section's speed to this section's; before the
- * level starts it's the first section's speed, and past the end, the last one's.
+ * Scroll speed when the ship is `distance` px into the level. In a normal section it's that
+ * section's speed. In a transition section it blends linearly from the nearest normal section
+ * before it to the nearest one after it (if there's none on one side, it holds the other's
+ * speed). Before the level starts it's the first section's speed; past the end, the last one's.
  */
 export function levelSpeedAt(level: Level, distance: number): number {
   const sections = level.sections
@@ -91,11 +90,13 @@ export function levelSpeedAt(level: Level, distance: number): number {
   let i = 0
   while (i + 1 < sections.length && distance >= sections[i + 1].start) i++
   const s = sections[i]
-  const into = distance - s.start
-  if (i === 0 || s.transition <= 0 || into >= s.transition) return s.speed
-  const from = sections[i - 1].speed
-  const t = Math.max(0, into / s.transition)
-  return from + (s.speed - from) * t
+  if (!s.isTransition) return s.speed
+  const before = sections.slice(0, i).reverse().find((x) => !x.isTransition)
+  const after = sections.slice(i + 1).find((x) => !x.isTransition)
+  const from = (before ?? after)?.speed ?? DEFAULT_SETTINGS.speed
+  const to = (after ?? before)?.speed ?? DEFAULT_SETTINGS.speed
+  const t = Math.min(1, Math.max(0, (distance - s.start) / s.length))
+  return from + (to - from) * t
 }
 
 /**

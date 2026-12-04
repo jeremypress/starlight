@@ -10,7 +10,7 @@
  *         "name": "Flying lesson",
  *         "height": 912,                   // length of the section, px of scrolling
  *         "speed": 80, "guns": false, "randomAsteroids": false,
- *         "transition": 240,               // px at the start where speed blends in from the previous section
+ *         "type": "transition"             // optional: no speed; blends from the section before to the one after
  *         "things": [
  *           { "kind": "ring", "x": 180, "y": 192 },
  *           { "kind": "asteroid", "size": "big", "x": 60, "y": 48, "vx": -40, "vy": 0 },
@@ -37,9 +37,10 @@ export interface LevelFileThing {
 export interface LevelFileSection {
   name: string
   height: number
-  speed: number
-  /** Optional; 0 if missing. */
-  transition?: number
+  /** Required unless this is a transition section. */
+  speed?: number
+  /** "transition": speed blends from the section before to the one after. Missing = a normal section. */
+  type?: 'transition'
   guns: boolean
   randomAsteroids: boolean
   things: LevelFileThing[]
@@ -62,8 +63,8 @@ export function checkLevelFile(data: unknown): LevelFile {
     const where = `section ${i + 1} ("${s?.name}")`
     if (typeof s.name !== 'string') fail(`${where}: name must be text`)
     if (!isNum(s.height) || s.height <= 0) fail(`${where}: height must be a positive number`)
-    if (!isNum(s.speed) || s.speed <= 0) fail(`${where}: speed must be a positive number`)
-    if (s.transition !== undefined && (!isNum(s.transition) || s.transition < 0)) fail(`${where}: transition must be 0 or more`)
+    if (s.type !== undefined && s.type !== 'transition') fail(`${where}: type must be "transition" or left out`)
+    if (s.type !== 'transition' && (!isNum(s.speed) || s.speed <= 0)) fail(`${where}: speed must be a positive number`)
     if (typeof s.guns !== 'boolean') fail(`${where}: guns must be true or false`)
     if (typeof s.randomAsteroids !== 'boolean') fail(`${where}: randomAsteroids must be true or false`)
     if (!Array.isArray(s.things)) fail(`${where}: things must be a list`)
@@ -94,12 +95,13 @@ export function levelFromFile(data: unknown): Level {
   const sections: LevelSection[] = []
   let start = 0
   for (const s of file.sections) {
-    sections.push({ start, length: s.height, speed: s.speed, transition: Math.min(s.transition ?? 0, s.height) })
+    const isTransition = s.type === 'transition'
+    sections.push({ start, length: s.height, speed: s.speed ?? 0, isTransition })
     events.push({
       at: start,
       kind: 'section',
       name: s.name,
-      settings: { speed: s.speed, guns: s.guns, randomAsteroids: s.randomAsteroids },
+      settings: { speed: s.speed ?? 0, guns: s.guns, randomAsteroids: s.randomAsteroids },
     })
     for (const t of s.things) {
       events.push({ at: start + Math.max(0, t.y), kind: 'spawn', x: t.x, thing: thingFor(t) })
