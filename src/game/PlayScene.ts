@@ -476,15 +476,15 @@ export class PlayScene implements Scene {
     if (kind === 'bullseye') this.particles.push(...spawnExplosion(t.x, t.y, s, s, PALETTE.bullseye, vx, vy))
   }
 
-  /** A target: light and dark square rings, with the bullseye in the middle. */
+  /** A target: light and dark pixel-art circles, with the bullseye in the middle. */
   private drawTarget(ctx: CanvasRenderingContext2D, t: Target) {
-    const size = TARGETS.size
-    const band = (size - TARGETS.bullseyeSize) / 6 // three rings on each side of the bullseye
-    drawRect(ctx, t.x, t.y, size, size, PALETTE.targetRing) // outline
-    drawRect(ctx, t.x, t.y, size - 2, size - 2, PALETTE.targetFace)
-    drawRect(ctx, t.x, t.y, size - band * 2, size - band * 2, PALETTE.targetRing)
-    drawRect(ctx, t.x, t.y, size - band * 4, size - band * 4, PALETTE.targetFace)
-    drawRect(ctx, t.x, t.y, TARGETS.bullseyeSize, TARGETS.bullseyeSize, PALETTE.bullseye)
+    const r = TARGETS.size / 2
+    const band = (r - TARGETS.bullseyeSize / 2) / 3 // three rings around the bullseye
+    drawCircle(ctx, t.x, t.y, r, PALETTE.targetRing) // outline
+    drawCircle(ctx, t.x, t.y, r - 1, PALETTE.targetFace)
+    drawCircle(ctx, t.x, t.y, r - band, PALETTE.targetRing)
+    drawCircle(ctx, t.x, t.y, r - band * 2, PALETTE.targetFace)
+    drawCircle(ctx, t.x, t.y, TARGETS.bullseyeSize / 2, PALETTE.bullseye)
   }
 
   /** An asteroid placed by the level map, entering at the top of the screen. */

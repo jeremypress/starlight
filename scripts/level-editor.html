@@ -249,9 +249,9 @@ function drawThing(t, x, dist, { alpha = 1, isSelected = false } = {}) {
 
 /** Same rings as the game draws: outline, light, dark, light, bullseye. */
 function drawTargetIcon(c, cx, cy, z) {
-  const size = info.target.size, eye = info.target.bullseyeSize, band = (size - eye) / 6, p = info.palette;
-  const sq = (s, color) => { c.fillStyle = color; c.fillRect(cx - (s / 2) * z, cy - (s / 2) * z, s * z, s * z); };
-  sq(size, p.targetRing); sq(size - 2, p.targetFace); sq(size - band * 2, p.targetRing); sq(size - band * 4, p.targetFace); sq(eye, p.bullseye);
+  const r = info.target.size / 2, eye = info.target.bullseyeSize / 2, band = (r - eye) / 3, p = info.palette;
+  const disc = (rad, color) => { c.fillStyle = color; c.beginPath(); c.arc(cx, cy, rad * z, 0, Math.PI * 2); c.fill(); };
+  disc(r, p.targetRing); disc(r - 1, p.targetFace); disc(r - band, p.targetRing); disc(r - band * 2, p.targetFace); disc(eye, p.bullseye);
 }
 
 function render() {

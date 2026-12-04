@@ -157,8 +157,8 @@ export function drawCircleOutline(
 ) {
   ctx.globalAlpha = alpha
   ctx.fillStyle = color
-  const cx = Math.round(x)
-  const cy = Math.round(y)
+  const cx = snap(x)
+  const cy = snap(y)
   let px = Math.round(radius)
   let py = 0
   let err = 1 - px
@@ -194,8 +194,8 @@ export function drawCircle(
 ) {
   ctx.globalAlpha = alpha
   ctx.fillStyle = color
-  const cx = Math.round(x)
-  const cy = Math.round(y)
+  const cx = snap(x)
+  const cy = snap(y)
   const r = Math.round(radius)
   for (let dy = -r; dy <= r; dy++) {
     // The +0.5 rounds the edge so small circles look round instead of diamond-shaped
