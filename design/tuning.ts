@@ -93,9 +93,9 @@ export const ASTEROID_SIZES = {
 /** Targets to shoot. Hitting the bullseye (a bolt passing through its middle) gets a bigger explosion. */
 export const TARGETS = {
   /** Diameter of a target, px. */
-  size: 36,
+  size: 54,
   /** Diameter of the bullseye in the middle, px. A bolt whose center passes within it scores a bullseye. */
-  bullseyeSize: 10,
+  bullseyeSize: 15,
   /** How much bigger the bullseye explosion is than a normal hit (2 = twice the size). */
   bullseyeExplosion: 2.5,
 }

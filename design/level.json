@@ -33,13 +33,12 @@
     {
       "name": "gun range",
       "height": 480,
-      "speed": 160,
+      "speed": 120,
       "guns": true,
       "randomAsteroids": false,
       "things": [
         { "kind": "target", "x": 180, "y": 72, "vx": 0, "vy": 0 },
-        { "kind": "target", "x": 84, "y": 192, "vx": 0, "vy": 0 },
-        { "kind": "target", "x": 276, "y": 192, "vx": 0, "vy": 0 },
+        { "kind": "target", "x": 108, "y": 192, "vx": 0, "vy": 0 },
         { "kind": "target", "x": 60, "y": 312, "vx": 30, "vy": 0 },
         { "kind": "target", "x": 108, "y": 432, "vx": 0, "vy": 0 },
         { "kind": "target", "x": 252, "y": 432, "vx": 0, "vy": 0 }
