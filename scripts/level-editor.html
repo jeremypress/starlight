@@ -50,6 +50,7 @@
   <span id="error"></span>
   <span class="grow"></span>
   <label class="toggle"><input type="checkbox" id="screenGuide" checked> Screen guide</label>
+  <button id="install" title="Build the game with this level and run it on your phone">Install on phone</button>
   <button id="undo" title="Undo (⌘Z)">Undo</button>
   <button id="redo" title="Redo (⌘⇧Z)">Redo</button>
 </header>
@@ -582,6 +583,22 @@ function renderProps() {
   box.replaceChildren(...parts);
 }
 
+$('install').onclick = async () => {
+  const btn = $('install');
+  btn.disabled = true; btn.textContent = 'Installing…';
+  await save(); // make sure the phone gets exactly what's on screen
+  try {
+    const res = await fetch('/api/install', { method: 'POST' });
+    const body = await res.json();
+    if (res.ok) { btn.textContent = '✓ On your phone'; $('error').textContent = ''; }
+    else { btn.textContent = 'Install failed'; $('error').textContent = body.error; }
+  } catch {
+    btn.textContent = 'Install failed';
+    $('error').textContent = "Can't reach the editor server. Run `pnpm levels` again.";
+  }
+  btn.disabled = false;
+  setTimeout(() => (btn.textContent = 'Install on phone'), 4000);
+};
 $('undo').onclick = () => restore(history.undo, history.redo);
 $('redo').onclick = () => restore(history.redo, history.undo);
 $('screenGuide').onchange = render;

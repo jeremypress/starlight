@@ -5,7 +5,7 @@
  */
 import { createServer, type IncomingMessage } from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
-import { exec } from 'node:child_process'
+import { exec, spawn } from 'node:child_process'
 import path from 'node:path'
 import { checkLevelFile } from '../src/game/levelFile.ts'
 
@@ -37,6 +37,28 @@ function formatLevel(level: unknown): string {
   return text + '\n'
 }
 
+/** Runs `pnpm ios:install` (build + install + launch on the phone). One at a time. */
+let installing = false
+function installOnPhone(): Promise<{ ok: boolean; message: string }> {
+  installing = true
+  console.log('  Installing on the phone…')
+  return new Promise((resolve) => {
+    const child = spawn('pnpm', ['ios:install'], { cwd: ROOT })
+    let output = ''
+    child.stdout.on('data', (d) => (output += d))
+    child.stderr.on('data', (d) => (output += d))
+    child.on('close', (code) => {
+      installing = false
+      const lines = output.trim().split('\n')
+      // On failure, show the friendliest line the install script printed (or the last few)
+      const hint = lines.find((l) => l.startsWith('Could not')) ?? lines.slice(-4).join('\n')
+      const result = code === 0 ? { ok: true, message: 'Running on your phone' } : { ok: false, message: hint }
+      console.log(`  ${result.ok ? '✓' : '✗'} ${result.message}`)
+      resolve(result)
+    })
+  })
+}
+
 const server = createServer(async (req, res) => {
   const send = (status: number, body: unknown, type = 'application/json') => {
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' })
@@ -54,6 +76,11 @@ const server = createServer(async (req, res) => {
       const level = checkLevelFile(JSON.parse(await readBody(req)))
       await writeFile(LEVEL_PATH, formatLevel(level))
       return send(200, { ok: true })
+    }
+    if (req.method === 'POST' && req.url === '/api/install') {
+      if (installing) return send(409, { error: 'Already installing' })
+      const result = await installOnPhone()
+      return send(result.ok ? 200 : 500, result.ok ? result : { error: result.message })
     }
     send(404, { error: 'Not found' })
   } catch (err) {
