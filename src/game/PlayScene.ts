@@ -84,6 +84,12 @@ interface Asteroid {
   vy: number
 }
 
+/** The first section's settings: in effect from the moment a run starts. */
+function levelStartSettings(): SectionSettings {
+  const first = LEVEL.events.find((e) => e.kind === 'section')
+  return first?.kind === 'section' ? first.settings : DEFAULT_SETTINGS
+}
+
 function randomRockColor(): string {
   return randomInt(0, 1) === 0 ? PALETTE.rockMid : PALETTE.rockLight
 }
@@ -112,8 +118,15 @@ export class PlayScene implements Scene {
   private bolts: Bolt[] = []
   private particles: Particle[] = []
   private rings: Ring[] = []
-  /** The current level section's settings (speed, guns, random asteroids). */
-  private settings: SectionSettings = DEFAULT_SETTINGS
+  /**
+   * Settings of the section the *ship* is in (speed, guns). A section starts for the ship when
+   * its bottom edge scrolls down to the ship, not when it first appears at the top of the screen.
+   */
+  private settings: SectionSettings = levelStartSettings()
+  /** Settings of the section at the *top of the screen*, where things appear (random asteroids). */
+  private spawnSettings: SectionSettings = levelStartSettings()
+  /** How far the ship's section timeline has run (distance scrolled minus the view ahead of the ship). */
+  private shipLevelDistance = 0
   /** Distance the level script has been run up to. Starts below 0 so events at 0 fire. */
   private levelDistance = -1
   /** Seconds since the level ended and the endless run began (drives its difficulty ramp). */
@@ -180,7 +193,9 @@ export class PlayScene implements Scene {
     this.bolts = []
     this.particles = []
     this.rings = []
-    this.settings = DEFAULT_SETTINGS
+    this.settings = levelStartSettings()
+    this.spawnSettings = levelStartSettings()
+    this.shipLevelDistance = 0
     this.levelDistance = -1
     this.endlessTime = 0
     this.ammo = fullAmmo()
@@ -227,9 +242,9 @@ export class PlayScene implements Scene {
     this.shipX = clamp(this.shipX + this.shipVelocityX * dt, halfW, WIDTH - halfW)
     this.shipY = clamp(this.shipY + shipVelocityY * dt, halfH, this.height - halfH)
 
-    // The world scrolls on its own: at the level section's speed, then faster and faster
-    // once the level is over and the endless run begins
-    const endless = this.distanceTraveled >= LEVEL.length
+    // The world scrolls on its own: at the speed of the section the ship is in, then faster
+    // and faster once the ship has passed the end of the level and the endless run begins
+    const endless = this.inEndlessRun()
     if (endless) this.endlessTime += dt
     const ramp = difficultyAt(this.endlessTime)
     const targetSpeed = endless ? ramp.scrollSpeed : this.settings.speed
@@ -239,12 +254,18 @@ export class PlayScene implements Scene {
 
     // Level script: place whatever the level has for the distance we just covered
     for (const event of eventsReached(LEVEL, this.levelDistance, this.distanceTraveled)) {
-      if (event.kind === 'section') this.settings = event.settings
+      if (event.kind === 'section') this.spawnSettings = event.settings
       else if (event.thing.kind === 'ring') this.rings.push(newRing(event.x, -RING_RY))
       else if (event.thing.kind === 'target') this.spawnTarget(event.x, event.thing)
       else this.spawnLevelAsteroid(event.x, event.thing)
     }
     this.levelDistance = this.distanceTraveled
+    // ...and switch speed and guns when a section's start reaches the ship
+    const shipDistance = this.shipDistance()
+    for (const event of eventsReached(LEVEL, this.shipLevelDistance, shipDistance)) {
+      if (event.kind === 'section') this.settings = event.settings
+    }
+    this.shipLevelDistance = Math.max(this.shipLevelDistance, shipDistance)
 
     // Bank the ship with left/right tilt; stretch it with forward/back tilt to suggest pitching
     this.shipRotation = normX * MAX_BANK
@@ -262,7 +283,8 @@ export class PlayScene implements Scene {
 
     // Random asteroids (if the section wants them, and always in the endless run),
     // spawning faster the further into the endless run you get
-    if (endless || this.settings.randomAsteroids) this.timeSinceLastSpawn += dt * 1000
+    const endlessAtTop = this.distanceTraveled >= LEVEL.length
+    if (endlessAtTop || this.spawnSettings.randomAsteroids) this.timeSinceLastSpawn += dt * 1000
     const endlessDistance = Math.max(0, this.distanceTraveled - LEVEL.length)
     if (this.timeSinceLastSpawn >= spawnIntervalMs(endlessDistance)) {
       this.timeSinceLastSpawn = 0
@@ -445,7 +467,20 @@ export class PlayScene implements Scene {
 
   /** Guns follow the section's setting, and are always on in the endless run. */
   private gunsOn(): boolean {
-    return this.settings.guns || this.distanceTraveled >= LEVEL.length
+    return this.settings.guns || this.inEndlessRun()
+  }
+
+  /**
+   * How far into the level the ship is. Things appear at the top of the screen, so the ship
+   * reaches a point in the level after another (screen height − ship's start height) px.
+   */
+  private shipDistance(): number {
+    return this.distanceTraveled - (this.height - SHIP_START_FROM_BOTTOM)
+  }
+
+  /** The ship has passed the level's last section. */
+  private inEndlessRun(): boolean {
+    return this.shipDistance() >= LEVEL.length
   }
 
   /** A random asteroid near the player, falling `extraSpeed` px/s faster than the world. */
