@@ -19,7 +19,7 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt } from './difficulty.ts'
-import { ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
+import { DEBUG, ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
 import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, levelSpeedAt, type AsteroidThing, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
@@ -366,6 +366,7 @@ export class PlayScene implements Scene {
     for (const star of this.stars) {
       drawRect(ctx, star.x, star.y, star.size, star.size, star.color)
     }
+    if (DEBUG.showTransitions) this.drawTransitions(ctx)
     this.drawRings(ctx, 'back') // far half behind the ship...
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
@@ -392,6 +393,21 @@ export class PlayScene implements Scene {
     this.drawRings(ctx, 'front') // ...near half in front, so the ship flies *through*
 
     this.drawHud(ctx)
+  }
+
+  /**
+   * Debug: a blue tint over transition sections, scrolling with the world. A point `d` px into
+   * the level is at the top of the screen when the world has scrolled `d`, so it's
+   * `distanceTraveled - d` px down the screen.
+   */
+  private drawTransitions(ctx: CanvasRenderingContext2D) {
+    for (const s of LEVEL.sections) {
+      if (!s.isTransition) continue
+      const top = Math.max(0, this.distanceTraveled - (s.start + s.length))
+      const bottom = Math.min(this.height, this.distanceTraveled - s.start)
+      if (bottom <= top) continue
+      drawRect(ctx, WIDTH / 2, (top + bottom) / 2, WIDTH, bottom - top, PALETTE.debugTransition, 0.18)
+    }
   }
 
   /** Rings: bright until you fly through, then a white pop that grows and vanishes. */

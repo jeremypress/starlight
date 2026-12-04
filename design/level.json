@@ -3,7 +3,6 @@
     {
       "name": "Flying Lesson",
       "height": 768,
-      "speed": 80,
       "guns": false,
       "randomAsteroids": false,
       "things": [
@@ -11,20 +10,20 @@
         { "kind": "ring", "x": 228, "y": 312 },
         { "kind": "ring", "x": 108, "y": 456 },
         { "kind": "ring", "x": 228, "y": 576 }
-      ]
+      ],
+      "speed": 80
     },
     {
       "name": "Transition",
-      "type": "transition",
-      "height": 72,
+      "height": 96,
       "guns": false,
       "randomAsteroids": false,
-      "things": []
+      "things": [],
+      "type": "transition"
     },
     {
       "name": "Asteroid Maze",
-      "height": 816,
-      "speed": 160,
+      "height": 552,
       "guns": false,
       "randomAsteroids": false,
       "things": [
@@ -36,27 +35,28 @@
         { "kind": "asteroid", "x": 84, "y": 408, "size": "small", "vx": 0, "vy": 30 },
         { "kind": "asteroid", "x": 276, "y": 432, "size": "big", "vx": -20, "vy": 0 },
         { "kind": "asteroid", "x": 36, "y": 480, "size": "big", "vx": 0, "vy": 30 }
-      ]
+      ],
+      "speed": 160
     },
     {
       "name": "Transition",
-      "type": "transition",
-      "height": 240,
+      "height": 120,
       "guns": true,
       "randomAsteroids": false,
-      "things": []
+      "things": [],
+      "type": "transition"
     },
     {
       "name": "gun range",
       "height": 480,
-      "speed": 120,
       "guns": true,
       "randomAsteroids": false,
       "things": [
-        { "kind": "target", "x": 180, "y": 72, "vx": 0, "vy": 0 },
+        { "kind": "target", "x": 180, "y": 168, "vx": 0, "vy": 0 },
         { "kind": "target", "x": 60, "y": 312, "vx": 30, "vy": 0 },
         { "kind": "target", "x": 324, "y": 408, "vx": -60, "vy": 0 }
-      ]
+      ],
+      "speed": 120
     }
   ]
 }

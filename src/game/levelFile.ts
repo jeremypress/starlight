@@ -94,20 +94,25 @@ export function levelFromFile(data: unknown): Level {
   const events: LevelEvent[] = []
   const sections: LevelSection[] = []
   let start = 0
-  for (const s of file.sections) {
+  file.sections.forEach((s, i) => {
     const isTransition = s.type === 'transition'
     sections.push({ start, length: s.height, speed: s.speed ?? 0, isTransition })
+    // A transition uses the next normal section's guns and random asteroids, so they switch
+    // as you enter the transition (or the previous one's if nothing normal comes after it)
+    const rest = file.sections.slice(i + 1)
+    const before = file.sections.slice(0, i).reverse()
+    const own = isTransition ? (rest.find((x) => x.type !== 'transition') ?? before.find((x) => x.type !== 'transition') ?? s) : s
     events.push({
       at: start,
       kind: 'section',
       name: s.name,
-      settings: { speed: s.speed ?? 0, guns: s.guns, randomAsteroids: s.randomAsteroids },
+      settings: { speed: s.speed ?? 0, guns: own.guns, randomAsteroids: own.randomAsteroids },
     })
     for (const t of s.things) {
       events.push({ at: start + Math.max(0, t.y), kind: 'spawn', x: t.x, thing: thingFor(t) })
     }
     start += s.height
-  }
+  })
   events.sort((a, b) => a.at - b.at)
   return { events, sections, length: start }
 }

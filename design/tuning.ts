@@ -8,6 +8,12 @@
  * not here.
  */
 
+/** Development helpers. Turn off for a real build. */
+export const DEBUG = {
+  /** Tint transition sections blue in the game, so you can see when you're in one. */
+  showTransitions: true,
+}
+
 /** The player's ship and how tilting the phone steers it. */
 export const SHIP = {
   /** Fastest sideways speed, reached at full left/right tilt. */
