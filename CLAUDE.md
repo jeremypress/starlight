@@ -10,6 +10,8 @@ pnpm build        # tsc -b && vite build
 pnpm lint         # eslint .
 pnpm preview      # Preview production build
 pnpm ios:install  # Build and install the native app on the paired iPhone, then launch it
+pnpm levels       # Level editor for design/level.json (opens in the browser)
+pnpm palette      # Color editor for design/palette.ts
 ```
 
 No test framework is configured.
@@ -30,14 +32,16 @@ The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game o
 
 ### Structure
 
-**`design/` belongs to the user; `src/` is yours.** `design/` holds only values the user edits to design the game, with no logic: `starlight.ldtk` (the level, edited in LDtk), `palette.ts` (colors, also edited with `pnpm palette`), `tuning.ts` (how the game plays: speeds, sizes, timings) and `haptics.ts` (haptic patterns). Game code reads from these. Don't change `design/` files on your own initiative; when the user wants control over something, add a clearly commented knob there and read it from `src/`. If the user may have a design file open in an editor (LDtk especially), ask them to close it before you edit it, or their next save will overwrite your change.
+**`design/` belongs to the user; `src/` is yours.** `design/` holds only values the user edits to design the game, with no logic: `level.json` (the level, edited with `pnpm levels`), `palette.ts` (colors, also edited with `pnpm palette`), `tuning.ts` (how the game plays: speeds, sizes, timings) and `haptics.ts` (haptic patterns). Game code reads from these. Don't change `design/` files on your own initiative; when the user wants control over something, add a clearly commented knob there and read it from `src/`. If the user may have a design file open in an editor (e.g. the level editor page, which autosaves), ask them to close it before you edit it, or their next save will overwrite your change.
 
 - `src/main.tsx` — React root
 - `src/App.tsx` — Start/pause/game-over screens and calibration. Creates the engine `Game` with a `PlayScene` and mounts it to a `div` ref; React owns its lifecycle.
 - `src/engine/` — The engine: `Game` (canvas, game loop, fit-to-screen scaling, pause, debug frame meter), pluggable `Ticker` (what drives frames; default `requestAnimationFrame`) and `TapSource` (where taps come from; default canvas `touchstart`), the `Scene` interface (`update(dt)` / `draw(ctx)` / optional `resize()` / `onTap()` / `destroy()`), drawing helpers, image loading, math helpers. Everything is exported from `src/engine/index.ts`. Add new engine features here explicitly rather than inside game code.
 - `src/game/PlayScene.ts` — The main scene: ship, asteroids, starfield, HUD.
 - `src/game/*.ts` (asteroids, bolts, rings, particles, haptics, difficulty, collision) — Pure gameplay logic. Haptic patterns are described platform-neutrally (intensity / sharpness / duration / fadeOut, see `src/engine/haptics.ts`) so an Android shell can play the same ones.
-- `src/game/level.ts` + `src/game/ldtk.ts` — The level timeline (events keyed by distance scrolled) and the loader that builds it from `design/starlight.ldtk`. Each LDtk level is a section (fields Speed, Guns, RandomAsteroids), played bottom-first by world position; entities on the 24 px "Entities" layer are Asteroid (Size, Vx, Vy) and Ring. After the last section the endless random asteroid run takes over. New placeable things need an entity in LDtk, a case in `ldtk.ts`, and behavior in the game.
+- `src/game/level.ts` + `src/game/levelFile.ts` — The level timeline (events keyed by distance scrolled) and the loader/checker for `design/level.json` (sections in play order, each with speed/guns/randomAsteroids and things: asteroid {size, x, y, vx, vy} or ring {x, y}, where y is px into the section). After the last section the endless random asteroid run takes over.
+- `scripts/level-editor.ts` + `.html` — `pnpm levels`: the user's level editor (local page on port 5175, 24 px grid with x snapping to cell centers so 180 is reachable, autosaves through `checkLevelFile`). New placeable things need: a kind in `levelFile.ts`, drawing + an Add entry in the editor, and behavior in the game.
+- `scripts/palette-editor.ts` + `.html` — `pnpm palette`: color picker page that rewrites `design/palette.ts`.
 - `src/native/` — The page side of the native bridge: `bridge.ts` (messages to the shell: `log`, `touchCapture`, `haptic`), `haptics.ts` (haptic patterns, played with Core Haptics in `ios/Starlight/HapticPlayer.swift`), `ticker.ts` (frames from the shell's display link), `taps.ts` (taps from the shell's touch overlay).
 - `src/input/` — Tilt input: CoreMotion gravity in the app, `deviceorientation` in the browser, measured relative to the calibrated pose.
 

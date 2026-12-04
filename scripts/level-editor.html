@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Starlight level editor</title>
+<style>
+  :root { --bg: #101318; --panel: #181c23; --line: #2a303a; --text: #d6dde6; --dim: #7c8796; --accent: #fff36b; --bad: #ff6a6a; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: auto 1fr; overflow: hidden; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; }
+  #status { color: var(--dim); }
+  #status.bad { color: var(--bad); }
+  #status.busy { color: var(--accent); }
+  header .grow { flex: 1; }
+  label.toggle { display: flex; gap: 6px; align-items: center; color: var(--dim); cursor: pointer; }
+  aside { background: var(--panel); overflow-y: auto; padding: 12px; }
+  aside.left { border-right: 1px solid var(--line); }
+  aside.right { border-left: 1px solid var(--line); }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); margin: 6px 0 8px; font-weight: 600; }
+  #stage { position: relative; overflow: hidden; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .add { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 18px; }
+  .add div { border: 1px solid var(--line); background: var(--bg); padding: 8px 6px; text-align: center; cursor: grab; user-select: none; }
+  .add div:hover { border-color: var(--dim); }
+  .add canvas { display: block; margin: 0 auto 4px; }
+  button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); padding: 4px 8px; cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  .section { border: 1px solid var(--line); background: var(--bg); padding: 8px; margin-bottom: 8px; cursor: pointer; }
+  .section.current { border-color: var(--dim); }
+  .section .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  .section .meta { color: var(--dim); font-size: 11px; margin-top: 6px; }
+  .section .btns { display: flex; gap: 4px; margin-left: auto; }
+  .section .btns button { padding: 1px 6px; }
+  input[type=text], input[type=number], select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); padding: 3px 5px; width: 100%; }
+  input:focus, select:focus { outline: none; border-color: var(--dim); }
+  .field { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .field span { color: var(--dim); }
+  .hint { color: var(--dim); font-size: 12px; line-height: 1.6; }
+  .hint b { color: var(--text); font-weight: 600; }
+  #error { color: var(--bad); white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Starlight levels</h1>
+  <span id="status">Loading…</span>
+  <span id="error"></span>
+  <span class="grow"></span>
+  <label class="toggle"><input type="checkbox" id="screenGuide" checked> Screen guide</label>
+  <button id="undo" title="Undo (⌘Z)">Undo</button>
+  <button id="redo" title="Redo (⌘⇧Z)">Redo</button>
+</header>
+
+<aside class="left">
+  <h2>Add (drag or click)</h2>
+  <div class="add" id="addPalette"></div>
+  <h2 style="display:flex;align-items:center">Sections <button id="addSection" style="margin-left:auto">+ Section</button></h2>
+  <div id="sections"></div>
+</aside>
+
+<main id="stage"><canvas id="view"></canvas></main>
+
+<aside class="right">
+  <h2>Selection</h2>
+  <div id="props"></div>
+  <h2 style="margin-top:22px">Controls</h2>
+  <div class="hint">
+    <b>Scroll</b> move up/down · <b>pinch</b> or <b>⌘ scroll</b> zoom<br>
+    <b>Click</b> select · <b>Shift-click</b> add to selection<br>
+    <b>Drag empty space</b> box-select<br>
+    <b>Drag</b> move · <b>⌥ drag</b> copy<br>
+    <b>Arrows</b> nudge one cell<br>
+    <b>Delete</b> remove · <b>⌘D</b> duplicate<br>
+    <b>⌘Z / ⌘⇧Z</b> undo / redo · <b>Esc</b> deselect<br>
+    <b>Drag a section's top edge</b> to change its length<br>
+    Saves automatically.<br><br>
+    The bottom of the stack plays first. A thing appears at the top of the phone screen when the world reaches it. Yellow arrows show asteroid movement.
+  </div>
+</aside>
+
+<script>
+const GRID = 24;
+const WIDTH = 360;
+/** Visible screen above the ship on a typical iPhone (780 tall, ship 140 from the bottom). */
+const PHONE_HEIGHT = 780;
+
+let info = null;            // colors and sizes from design/
+let sections = [];          // the level, with a runtime id on each thing
+let nextId = 1;
+let selected = new Set();   // ids
+const history = { undo: [], redo: [] };
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('view');
+const ctx = canvas.getContext('2d');
+
+// ---- View (camera) ------------------------------------------------------------------------
+// Distance ("dist") is how far into the level, px: 0 at the level start, growing upward.
+const view = { z: 1.5, camX: WIDTH / 2, camDist: -60, w: 0, h: 0 };
+const sx = (x) => view.w / 2 + (x - view.camX) * view.z;
+const sy = (dist) => view.h - (dist - view.camDist) * view.z;
+const worldX = (px) => view.camX + (px - view.w / 2) / view.z;
+const worldDist = (py) => view.camDist + (view.h - py) / view.z;
+
+function resizeCanvas() {
+  const r = canvas.getBoundingClientRect();
+  view.w = r.width; view.h = r.height;
+  canvas.width = Math.round(r.width * devicePixelRatio);
+  canvas.height = Math.round(r.height * devicePixelRatio);
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  render();
+}
+new ResizeObserver(resizeCanvas).observe($('stage'));
+
+// ---- Level helpers ------------------------------------------------------------------------
+const starts = () => { let s = 0; return sections.map((sec) => { const v = s; s += sec.height; return v; }); };
+const totalLength = () => sections.reduce((n, s) => n + s.height, 0);
+const allThings = () => { const st = starts(); return sections.flatMap((s, i) => s.things.map((t) => ({ t, si: i, dist: st[i] + t.y }))); };
+const findThing = (id) => allThings().find((e) => e.t.id === id);
+const snapX = (x) => Math.min(WIDTH - GRID / 2, Math.max(GRID / 2, Math.round((x - GRID / 2) / GRID) * GRID + GRID / 2));
+const snapDist = (d) => Math.max(0, Math.round(d / GRID) * GRID);
+const sectionAt = (dist) => {
+  const st = starts();
+  for (let i = sections.length - 1; i >= 0; i--) if (dist >= st[i]) return i;
+  return 0;
+};
+function thingSize(t) {
+  if (t.kind === 'ring') return { w: info.ring.width, h: info.ring.height };
+  return info.asteroidSizes[t.size];
+}
+/** Put a thing at world position (x, dist), moving it to whichever section that's in. */
+function placeThing(t, x, dist) {
+  const total = totalLength();
+  dist = Math.min(Math.max(0, dist), Math.max(0, total - GRID));
+  for (const s of sections) s.things = s.things.filter((o) => o !== t);
+  const si = sectionAt(dist);
+  t.x = x; t.y = dist - starts()[si];
+  sections[si].things.push(t);
+}
+function timeAt(dist) {
+  let t = 0, s = 0;
+  for (const sec of sections) {
+    const part = Math.min(sec.height, Math.max(0, dist - s));
+    t += part / sec.speed; s += sec.height;
+    if (dist <= s) return t;
+  }
+  return t;
+}
+
+// ---- History & saving ---------------------------------------------------------------------
+const snapshot = () => JSON.stringify(sections);
+let pending = null;
+function begin() { if (pending === null) pending = snapshot(); }
+function end() {
+  if (pending === null) return;
+  if (pending !== snapshot()) { history.undo.push(pending); history.redo = []; if (history.undo.length > 200) history.undo.shift(); scheduleSave(); }
+  pending = null; refreshUi();
+}
+function change(fn) { begin(); fn(); end(); }
+function restore(from, to) {
+  if (!from.length) return;
+  to.push(snapshot());
+  sections = JSON.parse(from.pop());
+  const ids = new Set(allThings().map((e) => e.t.id));
+  selected = new Set([...selected].filter((id) => ids.has(id)));
+  scheduleSave(); refreshUi();
+}
+
+let saveTimer = null;
+function setStatus(text, cls = '') { $('status').textContent = text; $('status').className = cls; }
+function scheduleSave() { clearTimeout(saveTimer); setStatus('Unsaved…', 'busy'); saveTimer = setTimeout(save, 400); }
+async function save() {
+  clearTimeout(saveTimer);
+  const level = { sections: sections.map((s) => ({ ...s, things: s.things
+    .slice().sort((a, b) => a.y - b.y || a.x - b.x)
+    .map((t) => t.kind === 'ring' ? { kind: 'ring', x: t.x, y: t.y } : { kind: 'asteroid', x: t.x, y: t.y, size: t.size, vx: t.vx, vy: t.vy }) })) };
+  setStatus('Saving…', 'busy');
+  try {
+    const res = await fetch('/api/level', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(level) });
+    const body = await res.json();
+    if (!res.ok) { setStatus('Not saved', 'bad'); $('error').textContent = body.error; return; }
+    $('error').textContent = '';
+    setStatus('Saved');
+  } catch {
+    setStatus('Not saved', 'bad');
+    $('error').textContent = "Can't reach the editor server. Run `pnpm levels` again; your edits are still on this page and will save once it's back (make any change).";
+  }
+}
+
+async function load() {
+  try {
+    const res = await fetch('/api/level');
+    const body = await res.json();
+    if (!res.ok) { setStatus('Error', 'bad'); $('error').textContent = body.error; return; }
+    info = body.info;
+    sections = body.level.sections;
+    for (const s of sections) for (const t of s.things) { t.id = nextId++; if (t.kind === 'asteroid') { t.vx ??= 0; t.vy ??= 0; } }
+    view.z = Math.max(0.5, Math.min(2.5, (view.w - 140) / WIDTH));
+    view.camDist = -40 / view.z;
+    setStatus('Saved');
+    buildAddPalette(); refreshUi();
+  } catch {
+    setStatus('Error', 'bad'); $('error').textContent = "Can't reach the editor server. Run `pnpm levels`.";
+  }
+}
+
+// ---- Drawing ------------------------------------------------------------------------------
+let hover = { x: 0, dist: 0, over: false };
+let drag = null;        // current pointer gesture
+let ghost = null;       // thing being dragged in from the Add palette
+
+function drawThing(t, x, dist, { alpha = 1, isSelected = false } = {}) {
+  const { w, h } = thingSize(t);
+  const cx = sx(x), cy = sy(dist), z = view.z;
+  ctx.globalAlpha = alpha;
+  if (t.kind === 'ring') {
+    ctx.strokeStyle = info.palette.ring; ctx.lineWidth = Math.max(1.5, 2 * z);
+    ctx.beginPath(); ctx.ellipse(cx, cy, (w / 2) * z, (h / 2) * z, 0, 0, Math.PI * 2); ctx.stroke();
+  } else {
+    ctx.fillStyle = info.palette.rockMid; ctx.fillRect(cx - (w / 2) * z, cy - (h / 2) * z, w * z, h * z);
+    ctx.fillStyle = info.palette.rockLight; ctx.fillRect(cx - (w / 2) * z, cy - (h / 2) * z, w * z, Math.max(1, 2 * z));
+    ctx.fillStyle = info.palette.rockDark; ctx.fillRect(cx - (w / 2) * z, cy + (h / 2) * z - Math.max(1, 2 * z), w * z, Math.max(1, 2 * z));
+    if (t.vx || t.vy) {
+      // Arrow: where it goes in about half a second (vy > 0 falls toward you, i.e. down the screen)
+      const ex = cx + t.vx * 0.5 * z, ey = cy + t.vy * 0.5 * z;
+      ctx.strokeStyle = info.palette.fireYellow; ctx.fillStyle = info.palette.fireYellow; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+      const a = Math.atan2(ey - cy, ex - cx), s = 7;
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - s * Math.cos(a - 0.5), ey - s * Math.sin(a - 0.5)); ctx.lineTo(ex - s * Math.cos(a + 0.5), ey - s * Math.sin(a + 0.5)); ctx.fill();
+    }
+  }
+  if (isSelected) {
+    ctx.strokeStyle = '#fff36b'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+    ctx.strokeRect(cx - (w / 2) * z - 4, cy - (h / 2) * z - 4, w * z + 8, h * z + 8);
+    ctx.setLineDash([]);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function render() {
+  if (!info) return;
+  ctx.fillStyle = '#101318'; ctx.fillRect(0, 0, view.w, view.h);
+  const z = view.z, st = starts(), total = totalLength();
+  const left = sx(0), right = sx(WIDTH);
+
+  // Sections
+  sections.forEach((s, i) => {
+    const top = sy(st[i] + s.height), bottom = sy(st[i]);
+    ctx.fillStyle = info.palette.space; ctx.fillRect(left, top, right - left, bottom - top);
+    if (i % 2) { ctx.fillStyle = 'rgba(255,255,255,0.025)'; ctx.fillRect(left, top, right - left, bottom - top); }
+    // Grid: lines between snap points
+    if (GRID * z >= 8) {
+      ctx.fillStyle = 'rgba(255,255,255,0.045)';
+      for (let x = GRID; x < WIDTH; x += GRID) ctx.fillRect(Math.round(sx(x)), top, 1, bottom - top);
+      for (let y = GRID / 2; y < s.height; y += GRID) ctx.fillRect(left, Math.round(sy(st[i] + y)), right - left, 1);
+    }
+    // Center line
+    ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(Math.round(sx(WIDTH / 2)), top, 1, bottom - top);
+  });
+  // Section edges and labels
+  ctx.font = '12px ui-monospace, Menlo, monospace'; ctx.textBaseline = 'bottom';
+  sections.forEach((s, i) => {
+    const top = sy(st[i] + s.height);
+    ctx.fillStyle = drag?.kind === 'resize' && drag.si === i ? '#fff36b' : '#4d5866';
+    ctx.fillRect(left - 12, Math.round(top) - 1, right - left + 24, 2);
+    ctx.fillStyle = '#c8d2dc';
+    ctx.fillText(`${s.name}`, left + 6, sy(st[i]) - 6);
+    ctx.fillStyle = '#7c8796';
+    ctx.fillText(`${s.speed} px/s · guns ${s.guns ? 'on' : 'off'}${s.randomAsteroids ? ' · random asteroids' : ''}`, left + 6, sy(st[i]) - 20);
+  });
+  ctx.fillStyle = '#ff9a9a'; ctx.fillRect(left - 12, Math.round(sy(0)) - 1, right - left + 24, 2);
+  ctx.fillStyle = '#ff9a9a'; ctx.textBaseline = 'top'; ctx.fillText('START', left + 6, sy(0) + 6);
+  ctx.fillStyle = '#7c8796'; ctx.textBaseline = 'bottom'; ctx.fillText('↑ endless asteroid run', left + 6, sy(total) - 6);
+
+  // Time ruler on the right
+  ctx.textBaseline = 'middle';
+  const step = timeStep();
+  for (let t = 0, d = 0; d <= total; t += step) {
+    d = distAtTime(t);
+    if (d > total) break;
+    const y = sy(d);
+    if (y < -20 || y > view.h + 20) continue;
+    ctx.fillStyle = '#4d5866'; ctx.fillRect(right + 4, Math.round(y), 8, 1);
+    ctx.fillStyle = '#7c8796'; ctx.fillText(`${+t.toFixed(1)}s`, right + 16, y);
+  }
+
+  // Things
+  for (const { t, dist } of allThings()) {
+    const moved = drag?.kind === 'move' ? drag.positions.get(t.id) : null;
+    drawThing(t, moved ? moved.x : t.x, moved ? moved.dist : dist, { isSelected: selected.has(t.id) });
+  }
+  if (ghost && ghost.at) drawThing(ghost.thing, ghost.at.x, ghost.at.dist, { alpha: 0.55 });
+
+  // Screen guide: what fits on a phone screen ahead of the ship when it's at the cursor
+  if ($('screenGuide').checked && hover.over && !drag) {
+    const shipDist = hover.dist;
+    const top = sy(shipDist + (PHONE_HEIGHT - info.shipStartFromBottom)), bottom = sy(shipDist - info.shipStartFromBottom);
+    ctx.strokeStyle = 'rgba(255,154,154,0.5)'; ctx.lineWidth = 1; ctx.setLineDash([6, 4]);
+    ctx.strokeRect(left + 0.5, top, right - left - 1, bottom - top); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,154,154,0.7)'; ctx.textBaseline = 'bottom';
+    ctx.fillText('phone screen', right - 100, top - 4);
+    ctx.fillRect(sx(hover.x) - 3, sy(shipDist) - 1, 7, 2);
+  }
+
+  // Box selection
+  if (drag?.kind === 'box') {
+    const x0 = Math.min(drag.sx0, drag.sx1), y0 = Math.min(drag.sy0, drag.sy1);
+    ctx.strokeStyle = '#fff36b'; ctx.fillStyle = 'rgba(255,243,107,0.08)'; ctx.lineWidth = 1;
+    ctx.fillRect(x0, y0, Math.abs(drag.sx1 - drag.sx0), Math.abs(drag.sy1 - drag.sy0));
+    ctx.strokeRect(x0 + 0.5, y0 + 0.5, Math.abs(drag.sx1 - drag.sx0), Math.abs(drag.sy1 - drag.sy0));
+  }
+}
+function timeStep() { const pxPerSec = (sections[0]?.speed ?? 80) * view.z; return pxPerSec > 60 ? 1 : pxPerSec > 25 ? 2 : 5; }
+function distAtTime(time) {
+  let t = 0, s = 0;
+  for (const sec of sections) {
+    const dur = sec.height / sec.speed;
+    if (time <= t + dur) return s + (time - t) * sec.speed;
+    t += dur; s += sec.height;
+  }
+  return Infinity;
+}
+
+// ---- Hit testing ---------------------------------------------------------------------------
+function thingAt(px, py) {
+  const list = allThings();
+  for (let i = list.length - 1; i >= 0; i--) {
+    const { t, dist } = list[i];
+    const { w, h } = thingSize(t);
+    const hw = Math.max(w * view.z / 2, 6), hh = Math.max(h * view.z / 2, 8);
+    if (Math.abs(px - sx(t.x)) <= hw && Math.abs(py - sy(dist)) <= hh) return t;
+  }
+  return null;
+}
+function edgeAt(px, py) {
+  if (px < sx(0) - 12 || px > sx(WIDTH) + 12) return -1;
+  const st = starts();
+  for (let i = 0; i < sections.length; i++) if (Math.abs(py - sy(st[i] + sections[i].height)) <= 5) return i;
+  return -1;
+}
+
+// ---- Pointer --------------------------------------------------------------------------------
+let spaceDown = false;
+canvas.addEventListener('pointerdown', (e) => {
+  if (!info) return;
+  canvas.setPointerCapture(e.pointerId);
+  const px = e.offsetX, py = e.offsetY;
+  if (e.button === 1 || spaceDown) { drag = { kind: 'pan', px, py, camX: view.camX, camDist: view.camDist }; return; }
+  if (e.button !== 0) return;
+  const edge = edgeAt(px, py);
+  if (edge >= 0) { begin(); drag = { kind: 'resize', si: edge }; render(); return; }
+  const t = thingAt(px, py);
+  if (t) {
+    if (e.shiftKey) { selected.has(t.id) ? selected.delete(t.id) : selected.add(t.id); refreshUi(); if (!selected.has(t.id)) return; }
+    else if (!selected.has(t.id)) { selected = new Set([t.id]); refreshUi(); }
+    begin();
+    let anchorId = t.id;
+    if (e.altKey) anchorId = duplicateSelection(0).get(t.id); // ⌥-drag: move copies, leave the originals
+    const anchor = findThing(anchorId);
+    const positions = new Map(), origin = new Map();
+    for (const id of selected) { const f = findThing(id); origin.set(id, { x: f.t.x, dist: f.dist }); positions.set(id, { x: f.t.x, dist: f.dist }); }
+    drag = { kind: 'move', anchor: anchor.t.id, wx0: worldX(px), wd0: worldDist(py), origin, positions, moved: false };
+    return;
+  }
+  if (!e.shiftKey) selected.clear();
+  drag = { kind: 'box', sx0: px, sy0: py, sx1: px, sy1: py, base: new Set(selected) };
+  refreshUi();
+});
+canvas.addEventListener('pointermove', (e) => {
+  const px = e.offsetX, py = e.offsetY;
+  hover = { x: worldX(px), dist: worldDist(py), over: true };
+  if (!drag) {
+    canvas.style.cursor = spaceDown ? 'grab' : edgeAt(px, py) >= 0 ? 'ns-resize' : thingAt(px, py) ? 'move' : 'default';
+    render(); return;
+  }
+  if (drag.kind === 'pan') {
+    view.camX = clampCamX(drag.camX - (px - drag.px) / view.z);
+    view.camDist = drag.camDist + (py - drag.py) / view.z;
+  } else if (drag.kind === 'resize') {
+    const s = sections[drag.si], start = starts()[drag.si];
+    const minH = Math.max(GRID, ...s.things.map((t) => snapDist(t.y) + GRID));
+    s.height = Math.max(minH, snapDist(worldDist(py) - start));
+    refreshUi();
+  } else if (drag.kind === 'move') {
+    const o = drag.origin.get(drag.anchor);
+    const dx = snapX(o.x + worldX(px) - drag.wx0) - o.x;
+    const dd = snapDist(o.dist + worldDist(py) - drag.wd0) - o.dist;
+    drag.moved ||= dx !== 0 || dd !== 0;
+    for (const [id, p] of drag.origin) drag.positions.set(id, { x: Math.min(WIDTH, Math.max(0, p.x + dx)), dist: Math.max(0, p.dist + dd) });
+  } else if (drag.kind === 'box') {
+    drag.sx1 = px; drag.sy1 = py;
+    const x0 = Math.min(drag.sx0, px), x1 = Math.max(drag.sx0, px), y0 = Math.min(drag.sy0, py), y1 = Math.max(drag.sy0, py);
+    selected = new Set(drag.base);
+    for (const { t, dist } of allThings()) { const X = sx(t.x), Y = sy(dist); if (X >= x0 && X <= x1 && Y >= y0 && Y <= y1) selected.add(t.id); }
+    refreshUi();
+  }
+  render();
+});
+canvas.addEventListener('pointerup', () => {
+  if (drag?.kind === 'move') {
+    const updates = [...drag.positions].map(([id, p]) => [findThing(id).t, p]);
+    for (const [t, p] of updates) placeThing(t, p.x, p.dist);
+    end();
+  } else if (drag?.kind === 'resize') end();
+  drag = null; refreshUi();
+});
+canvas.addEventListener('pointerleave', () => { hover.over = false; render(); });
+
+function clampCamX(x) { return Math.min(WIDTH, Math.max(0, x)); }
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) {
+    const wx = worldX(e.offsetX), wd = worldDist(e.offsetY);
+    view.z = Math.min(6, Math.max(0.25, view.z * Math.exp(-e.deltaY * 0.01)));
+    view.camX = clampCamX(wx - (e.offsetX - view.w / 2) / view.z);
+    view.camDist = wd - (view.h - e.offsetY) / view.z;
+  } else {
+    view.camDist -= e.deltaY / view.z;
+    view.camX = clampCamX(view.camX + e.deltaX / view.z);
+  }
+  view.camDist = Math.min(totalLength(), Math.max(-view.h / view.z + 40 / view.z, view.camDist));
+  hover = { x: worldX(e.offsetX), dist: worldDist(e.offsetY), over: true };
+  render();
+}, { passive: false });
+
+// ---- Adding things --------------------------------------------------------------------------
+const ADDABLE = [
+  { label: 'Asteroid S', thing: { kind: 'asteroid', size: 'small', vx: 0, vy: 0 } },
+  { label: 'Asteroid M', thing: { kind: 'asteroid', size: 'medium', vx: 0, vy: 0 } },
+  { label: 'Asteroid L', thing: { kind: 'asteroid', size: 'big', vx: 0, vy: 0 } },
+  { label: 'Ring', thing: { kind: 'ring' } },
+];
+function buildAddPalette() {
+  $('addPalette').replaceChildren(...ADDABLE.map((a) => {
+    const el = document.createElement('div');
+    const icon = document.createElement('canvas'); icon.width = 72; icon.height = 48;
+    const ic = icon.getContext('2d'), { w, h } = thingSize(a.thing), k = Math.min(1, 64 / w, 40 / h);
+    if (a.thing.kind === 'ring') { ic.strokeStyle = info.palette.ring; ic.lineWidth = 2; ic.beginPath(); ic.ellipse(36, 24, w * k / 2, h * k / 2, 0, 0, Math.PI * 2); ic.stroke(); }
+    else { ic.fillStyle = info.palette.rockMid; ic.fillRect(36 - w * k / 2, 24 - h * k / 2, w * k, h * k); ic.fillStyle = info.palette.rockLight; ic.fillRect(36 - w * k / 2, 24 - h * k / 2, w * k, 2); }
+    el.append(icon, a.label);
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); ghost = { thing: { ...a.thing }, at: null, x0: e.clientX, y0: e.clientY, dragged: false }; });
+    return el;
+  }));
+}
+window.addEventListener('pointermove', (e) => {
+  if (!ghost) return;
+  ghost.dragged ||= Math.hypot(e.clientX - ghost.x0, e.clientY - ghost.y0) > 4;
+  const r = canvas.getBoundingClientRect();
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  ghost.at = px >= 0 && py >= 0 && px <= r.width && py <= r.height ? { x: snapX(worldX(px)), dist: snapDist(worldDist(py)) } : null;
+  render();
+});
+window.addEventListener('pointerup', () => {
+  if (!ghost) return;
+  // Dropped on the level: put it there. A plain click: put it in the middle of the view.
+  // Dragged off and dropped somewhere else: cancel.
+  const at = ghost.at ?? (ghost.dragged ? null : { x: WIDTH / 2, dist: snapDist(worldDist(view.h / 2)) });
+  if (at) change(() => { const t = { ...ghost.thing, id: nextId++ }; placeThing(t, at.x, at.dist); selected = new Set([t.id]); });
+  ghost = null; render();
+});
+
+// ---- Editing commands -----------------------------------------------------------------------
+function deleteSelection() {
+  if (!selected.size) return;
+  change(() => { for (const s of sections) s.things = s.things.filter((t) => !selected.has(t.id)); selected.clear(); });
+}
+/** Copy the selection, `up` px further into the level, and select the copies. Returns original id → copy id. */
+function duplicateSelection(up) {
+  const copies = new Map();
+  for (const id of selected) {
+    const f = findThing(id); if (!f) continue;
+    const t = { ...f.t, id: nextId++ };
+    placeThing(t, t.x, f.dist + up); copies.set(id, t.id);
+  }
+  selected = new Set(copies.values());
+  return copies;
+}
+function nudge(dx, dd) {
+  if (!selected.size) return;
+  change(() => { for (const id of selected) { const f = findThing(id); placeThing(f.t, snapX(f.t.x + dx), Math.max(0, f.dist + dd)); } });
+}
+window.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, select')) return;
+  const cmd = e.metaKey || e.ctrlKey;
+  if (e.code === 'Space') { spaceDown = true; canvas.style.cursor = 'grab'; e.preventDefault(); return; }
+  if (cmd && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? restore(history.redo, history.undo) : restore(history.undo, history.redo); return; }
+  if (cmd && e.key.toLowerCase() === 'y') { e.preventDefault(); restore(history.redo, history.undo); return; }
+  if (cmd && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (cmd && e.key.toLowerCase() === 'd') { e.preventDefault(); if (selected.size) change(() => duplicateSelection(GRID)); return; }
+  if (cmd && e.key.toLowerCase() === 'a') { e.preventDefault(); selected = new Set(allThings().map((x) => x.t.id)); refreshUi(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }
+  if (e.key === 'Escape') { selected.clear(); ghost = null; refreshUi(); return; }
+  const arrows = { ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0], ArrowUp: [0, GRID], ArrowDown: [0, -GRID] };
+  if (arrows[e.key]) { e.preventDefault(); nudge(...arrows[e.key]); }
+});
+window.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = false; canvas.style.cursor = 'default'; } });
+
+// ---- Side panels ----------------------------------------------------------------------------
+function el(tag, props = {}, ...children) { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; }
+function field(label, input) { return el('label', { className: 'field' }, el('span', { textContent: label }), input); }
+
+function refreshUi() {
+  $('undo').disabled = !history.undo.length; $('redo').disabled = !history.redo.length;
+  renderSections(); renderProps(); render();
+}
+
+function renderSections() {
+  const st = starts();
+  const cards = sections.map((s, i) => {
+    const name = el('input', { type: 'text', value: s.name });
+    name.onchange = () => change(() => (s.name = name.value.trim() || s.name));
+    const speed = el('input', { type: 'number', value: s.speed, min: 10, step: 10, style: 'width:70px' });
+    speed.onchange = () => { const v = Number(speed.value); if (v > 0) change(() => (s.speed = v)); else speed.value = s.speed; };
+    const guns = el('input', { type: 'checkbox', checked: s.guns });
+    guns.onchange = () => change(() => (s.guns = guns.checked));
+    const rand = el('input', { type: 'checkbox', checked: s.randomAsteroids });
+    rand.onchange = () => change(() => (s.randomAsteroids = rand.checked));
+    const later = el('button', { textContent: '↑', title: 'Play later', disabled: i === sections.length - 1 });
+    later.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i, 2, sections[i + 1], s)); };
+    const earlier = el('button', { textContent: '↓', title: 'Play earlier', disabled: i === 0 });
+    earlier.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i - 1, 2, s, sections[i - 1])); };
+    const del = el('button', { textContent: '✕', title: 'Delete section', disabled: sections.length === 1 });
+    del.onclick = (e) => {
+      e.stopPropagation();
+      if (s.things.length && !confirm(`Delete "${s.name}" and its ${s.things.length} things?`)) return;
+      change(() => sections.splice(i, 1));
+    };
+    const secs = (s.height / s.speed).toFixed(1);
+    const card = el('div', { className: 'section' + (hover.over && sectionAt(hover.dist) === i ? ' current' : '') },
+      name,
+      el('div', { className: 'row' }, el('span', { textContent: 'speed' }), speed, el('span', { className: 'btns' }, later, earlier, del)),
+      el('div', { className: 'row' }, el('label', { className: 'toggle' }, guns, 'guns'), el('label', { className: 'toggle' }, rand, 'random asteroids')),
+      el('div', { className: 'meta', textContent: `${s.height} px · ${secs} s · ${s.things.length} thing${s.things.length === 1 ? "" : "s"}` }));
+    card.onclick = (e) => { if (e.target === card || e.target.className === 'meta') { view.camDist = st[i] - 30 / view.z; render(); } };
+    for (const n of card.querySelectorAll('input')) n.onclick = (e) => e.stopPropagation();
+    return card;
+  });
+  $('sections').replaceChildren(...cards.reverse()); // last-played on top, like the level view
+}
+$('addSection').onclick = () => change(() => {
+  const last = sections[sections.length - 1];
+  sections.push({ name: `Section ${sections.length + 1}`, height: 480, speed: last?.speed ?? 80, guns: last?.guns ?? true, randomAsteroids: false, things: [] });
+  view.camDist = totalLength() - 480 - 30 / view.z;
+});
+
+function renderProps() {
+  const things = [...selected].map((id) => findThing(id)?.t).filter(Boolean);
+  const box = $('props');
+  if (!things.length) { box.replaceChildren(el('div', { className: 'hint', textContent: 'Nothing selected. Click a thing, or drag one in from Add.' })); return; }
+  const parts = [];
+  const asteroids = things.filter((t) => t.kind === 'asteroid');
+  const title = things.length === 1 ? (things[0].kind === 'ring' ? 'Ring' : 'Asteroid') : `${things.length} selected`;
+  parts.push(el('div', { textContent: title, style: 'margin-bottom:10px;font-weight:600' }));
+  const same = (list, key) => list.every((t) => t[key] === list[0][key]) ? list[0][key] : '';
+  if (things.length === 1) {
+    const t = things[0], f = findThing(t.id);
+    const x = el('input', { type: 'number', value: t.x, step: GRID });
+    x.onchange = () => change(() => placeThing(t, Math.min(WIDTH, Math.max(0, Number(x.value) || 0)), f.dist));
+    const y = el('input', { type: 'number', value: t.y, step: GRID });
+    y.onchange = () => change(() => placeThing(t, t.x, starts()[f.si] + (Number(y.value) || 0)));
+    parts.push(field('x', x), field('y', y), el('div', { className: 'hint', textContent: 'x: 0 left … 180 center … 360 right. y: px into its section.', style: 'margin:-2px 0 12px' }));
+  }
+  if (asteroids.length === things.length) {
+    const size = el('select', {}, ...(same(asteroids, 'size') ? [] : [el('option', { value: '', textContent: '(mixed)' })]),
+      ...Object.keys(info.asteroidSizes).map((k) => el('option', { value: k, textContent: k })));
+    size.value = same(asteroids, 'size');
+    size.onchange = () => { if (size.value) change(() => asteroids.forEach((t) => (t.size = size.value))); };
+    const num = (key) => {
+      const v = same(asteroids, key);
+      const n = el('input', { type: 'number', value: v, step: 10, placeholder: v === '' ? '(mixed)' : '' });
+      n.onchange = () => { if (n.value !== '') change(() => asteroids.forEach((t) => (t[key] = Number(n.value)))); };
+      return n;
+    };
+    parts.push(field('size', size), field('vx', num('vx')), field('vy', num('vy')),
+      el('div', { className: 'hint', textContent: 'vx: sideways px/s, negative = left (wraps around the screen). vy: px/s on top of the scroll, positive = falls at you faster.' }));
+  }
+  const del = el('button', { textContent: 'Delete', style: 'margin-top:12px' }); del.onclick = deleteSelection;
+  parts.push(del);
+  box.replaceChildren(...parts);
+}
+
+$('undo').onclick = () => restore(history.undo, history.redo);
+$('redo').onclick = () => restore(history.redo, history.undo);
+$('screenGuide').onchange = render;
+load();
+</script>
+</body>
+</html>

@@ -22,8 +22,8 @@ import { difficultyAt } from './difficulty.ts'
 import { ENDLESS, SHIP, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
 import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings } from './level.ts'
-import { levelFromLdtk, type LdtkProject } from './ldtk.ts'
-import ldtkProject from '../../design/starlight.ldtk?raw'
+import { levelFromFile } from './levelFile.ts'
+import levelJson from '../../design/level.json?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
 import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
@@ -37,8 +37,8 @@ import type { Vec3 } from '../input/gravityToTilt.ts'
 
 const WIDTH = 360
 
-/** The level, designed in LDtk: design/starlight.ldtk */
-const LEVEL = levelFromLdtk(JSON.parse(ldtkProject) as LdtkProject)
+/** The level, designed with `pnpm levels`: design/level.json */
+const LEVEL = levelFromFile(JSON.parse(levelJson))
 
 const SHIP_START_X = 180
 const SHIP_START_FROM_BOTTOM = SHIP.startFromBottom

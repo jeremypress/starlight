@@ -5,7 +5,8 @@
  * A level is a list of events keyed by distance (px the world has scrolled): "a section
  * starts here", "put an asteroid at the top of the screen here". Keying by distance rather
  * than time keeps spacing on screen the same even when the scroll speed changes.
- * Levels are designed in LDtk; src/game/ldtk.ts turns the LDtk file into a `Level`.
+ * Levels are designed in the level editor (`pnpm levels`); src/game/levelFile.ts turns
+ * design/level.json into a `Level`.
  */
 
 // ---- Things that can be placed --------------------------------------------------------

@@ -1,0 +1,27 @@
+{
+  "sections": [
+    {
+      "name": "Flying Lesson",
+      "height": 912,
+      "speed": 80,
+      "guns": false,
+      "randomAsteroids": false,
+      "things": [
+        { "kind": "ring", "x": 180, "y": 168 },
+        { "kind": "ring", "x": 228, "y": 312 },
+        { "kind": "ring", "x": 108, "y": 456 },
+        { "kind": "ring", "x": 228, "y": 576 }
+      ]
+    },
+    {
+      "name": "Asteroid Maze",
+      "height": 480,
+      "speed": 80,
+      "guns": true,
+      "randomAsteroids": false,
+      "things": [
+        { "kind": "asteroid", "x": 84, "y": 216, "size": "medium", "vx": 5, "vy": 5 }
+      ]
+    }
+  ]
+}
