@@ -493,11 +493,12 @@ export class PlayScene implements Scene {
   }
 
   /**
-   * How far into the level the ship is. Things appear at the top of the screen, so the ship
-   * reaches a point in the level after another (screen height − ship's start height) px.
+   * How far into the level the ship is. A point `d` px into the level is at the top of the
+   * screen when the world has scrolled `d`, and `distanceTraveled - d` px down the screen
+   * after that, so the ship (wherever it's flown to) is at `distanceTraveled - shipY`.
    */
   private shipDistance(): number {
-    return this.distanceTraveled - (this.height - SHIP_START_FROM_BOTTOM)
+    return this.distanceTraveled - this.shipY
   }
 
   /** The ship has passed the level's last section. */
