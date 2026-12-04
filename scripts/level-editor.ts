@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
 import { exec, spawn } from 'node:child_process'
 import path from 'node:path'
-import { checkLevelFile } from '../src/game/levelFile.ts'
+import { checkLevelFile, type LevelFile } from '../src/game/levelFile.ts'
 
 const ROOT = path.join(import.meta.dirname, '..')
 const LEVEL_PATH = path.join(ROOT, 'design', 'level.json')
@@ -29,8 +29,13 @@ async function gameInfo() {
 }
 
 /** One thing per line keeps the file short and its git diffs readable. */
-function formatLevel(level: unknown): string {
-  const text = JSON.stringify(level, null, 2).replace(
+function formatLevel(level: LevelFile): string {
+  // Settings first, then things, in a fixed order
+  const ordered = {
+    sections: level.sections.map(({ name, height, speed, ease, guns, randomAsteroids, things }) =>
+      ({ name, height, speed, ease, guns, randomAsteroids, things })),
+  }
+  const text = JSON.stringify(ordered, null, 2).replace(
     /\{\s+("kind"[^{}]*?)\s+\}/g,
     (_m, body: string) => '{ ' + body.replace(/\s*\n\s*/g, ' ') + ' }',
   )

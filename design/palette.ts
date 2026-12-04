@@ -55,7 +55,7 @@ export const PALETTE = {
   fireOrange: '#ff6a2a', // Explosion edge
 
   // == Debug ==
-  debugTransition: '#2f6fff', // Tint over transition sections (see DEBUG in tuning.ts)
+  debugSectionLine: '#2f6fff', // Section start lines (see DEBUG in tuning.ts)
 
   // == UI ==
   ui: '#d6dde6', // HUD text

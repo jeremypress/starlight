@@ -21,7 +21,7 @@ import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroi
 import { difficultyAt } from './difficulty.ts'
 import { DEBUG, ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
-import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, levelSpeedAt, type AsteroidThing, type SectionSettings, type TargetThing } from './level.ts'
+import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
 import levelJson from '../../design/level.json?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
@@ -142,7 +142,10 @@ export class PlayScene implements Scene {
   private shipVelocityX = 0
   private shipRotation = 0
   private shipScaleY = 1
-  private scrollSpeed = levelSpeedAt(LEVEL, 0) // px/s
+  private scrollSpeed = levelStartSettings().speed // px/s
+  /** Speed when the current ease began, and seconds since (see `update`). */
+  private easeFrom = levelStartSettings().speed
+  private easeTime = 0
   private distanceTraveled = 0
   private timeSinceLastSpawn = 0 // ms
   private dead = false
@@ -200,7 +203,9 @@ export class PlayScene implements Scene {
     this.ammo = fullAmmo()
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
-    this.scrollSpeed = levelSpeedAt(LEVEL, 0)
+    this.scrollSpeed = levelStartSettings().speed
+    this.easeFrom = this.scrollSpeed
+    this.easeTime = 0
     this.shipX = SHIP_START_X
     this.shipY = this.height - SHIP_START_FROM_BOTTOM
     this.shipVelocityX = 0
@@ -241,21 +246,18 @@ export class PlayScene implements Scene {
     this.shipX = clamp(this.shipX + this.shipVelocityX * dt, halfW, WIDTH - halfW)
     this.shipY = clamp(this.shipY + shipVelocityY * dt, halfH, this.height - halfH)
 
-    // The world scrolls on its own: at the speed of the section the ship is in, then faster
-    // and faster once the ship has passed the end of the level and the endless run begins
-    // Speed is set by where the ship is in the level: each section's transition zone blends
-    // it from the previous section's speed, and the endless run blends in after the end.
+    // The world scrolls on its own at the speed of the section the ship is in. When the ship
+    // crosses into a new section, speed eases from where it was to the new section's over
+    // `ease` seconds. After the last section the endless run eases in, then keeps speeding up.
     const endless = this.inEndlessRun()
+    if (endless && this.endlessTime === 0) this.easeFrom = this.scrollSpeed // just entered it
     if (endless) this.endlessTime += dt
+    else this.easeTime += dt
     const ramp = difficultyAt(this.endlessTime)
-    const levelSpeed = levelSpeedAt(LEVEL, this.shipDistance())
-    if (endless) {
-      const into = this.shipDistance() - LEVEL.length
-      const t = ENDLESS.transition > 0 ? Math.min(1, into / ENDLESS.transition) : 1
-      this.scrollSpeed = levelSpeed + (ramp.scrollSpeed - levelSpeed) * t
-    } else {
-      this.scrollSpeed = levelSpeed
-    }
+    const ease = endless ? ENDLESS.ease : this.settings.ease
+    const target = endless ? ramp.scrollSpeed : this.settings.speed
+    const t = ease > 0 ? Math.min(1, (endless ? this.endlessTime : this.easeTime) / ease) : 1
+    this.scrollSpeed = this.easeFrom + (target - this.easeFrom) * t
     this.distanceTraveled += this.scrollSpeed * dt
 
     // Level script: place whatever the level has for the distance we just covered
@@ -269,7 +271,10 @@ export class PlayScene implements Scene {
     // ...and switch speed and guns when a section's start reaches the ship
     const shipDistance = this.shipDistance()
     for (const event of eventsReached(LEVEL, this.shipLevelDistance, shipDistance)) {
-      if (event.kind === 'section') this.settings = event.settings
+      if (event.kind !== 'section') continue
+      this.settings = event.settings
+      this.easeFrom = this.scrollSpeed // start easing toward the new section's speed
+      this.easeTime = 0
     }
     this.shipLevelDistance = Math.max(this.shipLevelDistance, shipDistance)
 
@@ -366,7 +371,7 @@ export class PlayScene implements Scene {
     for (const star of this.stars) {
       drawRect(ctx, star.x, star.y, star.size, star.size, star.color)
     }
-    if (DEBUG.showTransitions) this.drawTransitions(ctx)
+    if (DEBUG.showSectionLines) this.drawSectionLines(ctx)
     this.drawRings(ctx, 'back') // far half behind the ship...
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
@@ -396,17 +401,13 @@ export class PlayScene implements Scene {
   }
 
   /**
-   * Debug: a blue tint over transition sections, scrolling with the world. A point `d` px into
-   * the level is at the top of the screen when the world has scrolled `d`, so it's
-   * `distanceTraveled - d` px down the screen.
+   * Debug: a blue line where each section starts (and where the level ends), scrolling with
+   * the world. A point `d` px into the level is `distanceTraveled - d` px down the screen.
    */
-  private drawTransitions(ctx: CanvasRenderingContext2D) {
-    for (const s of LEVEL.sections) {
-      if (!s.isTransition) continue
-      const top = Math.max(0, this.distanceTraveled - (s.start + s.length))
-      const bottom = Math.min(this.height, this.distanceTraveled - s.start)
-      if (bottom <= top) continue
-      drawRect(ctx, WIDTH / 2, (top + bottom) / 2, WIDTH, bottom - top, PALETTE.debugTransition, 0.18)
+  private drawSectionLines(ctx: CanvasRenderingContext2D) {
+    for (const d of [...LEVEL.sections.slice(1).map((sec) => sec.start), LEVEL.length]) {
+      const y = this.distanceTraveled - d
+      if (y >= 0 && y <= this.height) drawRect(ctx, WIDTH / 2, y, WIDTH, 2, PALETTE.debugSectionLine)
     }
   }
 

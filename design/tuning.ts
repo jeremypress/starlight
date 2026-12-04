@@ -10,8 +10,8 @@
 
 /** Development helpers. Turn off for a real build. */
 export const DEBUG = {
-  /** Tint transition sections blue in the game, so you can see when you're in one. */
-  showTransitions: true,
+  /** Draw each section's start line in blue in the game, so you can see where speed and guns change. */
+  showSectionLines: true,
 }
 
 /** The player's ship and how tilting the phone steers it. */
@@ -45,8 +45,8 @@ export const WORLD = {
 
 /** The endless asteroid run that starts after the level's last section. */
 export const ENDLESS = {
-  /** Over this many px after the level ends, speed blends from the last section's into the endless run's. */
-  transition: 240,
+  /** Seconds the speed takes to ease from the last section's into the endless run's. */
+  ease: 1.5,
   /** Scroll speed when the endless run starts… */
   startSpeed: 80,
   /** …rising steadily to this… */

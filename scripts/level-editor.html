@@ -30,7 +30,6 @@
   button:disabled { opacity: 0.35; cursor: default; }
   .section { border: 1px solid var(--line); background: var(--bg); padding: 8px; margin-bottom: 8px; cursor: pointer; }
   .section.current { border-color: var(--dim); }
-  .section.transition { border-style: dashed; border-color: rgba(47,111,255,0.6); }
   .section .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
   .section .meta { color: var(--dim); font-size: 11px; margin-top: 6px; }
   .section .btns { display: flex; gap: 4px; margin-left: auto; }
@@ -59,7 +58,7 @@
 <aside class="left">
   <h2>Add (drag or click)</h2>
   <div class="add" id="addPalette"></div>
-  <h2 style="display:flex;align-items:center;gap:4px">Sections <button id="addTransition" style="margin-left:auto;white-space:nowrap;font-size:11px;padding:3px 6px" title="A section where speed blends from the one before to the one after">+ Transition</button><button id="addSection" style="white-space:nowrap;font-size:11px;padding:3px 6px">+ Section</button></h2>
+  <h2 style="display:flex;align-items:center;gap:4px">Sections <button id="addSection" style="margin-left:auto;white-space:nowrap;font-size:11px;padding:3px 6px">+ Section</button></h2>
   <div id="sections"></div>
 </aside>
 
@@ -143,39 +142,23 @@ function placeThing(t, x, dist) {
   t.x = x; t.y = dist - starts()[si];
   sections[si].things.push(t);
 }
-const isTransition = (s) => s.type === 'transition';
-/** The speeds a transition section blends between: same rule as levelSpeedAt in src/game/level.ts. */
-function blendSpeeds(i) {
-  const before = sections.slice(0, i).reverse().find((x) => !isTransition(x));
-  const after = sections.slice(i + 1).find((x) => !isTransition(x));
-  return { from: (before ?? after)?.speed ?? 80, to: (after ?? before)?.speed ?? 80 };
-}
-/** Speed when the ship is `dist` into the level. */
-function speedAt(dist) {
-  const st = starts();
-  let i = 0;
-  while (i + 1 < sections.length && dist >= st[i + 1]) i++;
-  const s = sections[i];
-  if (!isTransition(s)) return s.speed;
-  const { from, to } = blendSpeeds(i);
-  return from + (to - from) * Math.min(1, Math.max(0, (dist - st[i]) / s.height));
-}
-/** Guns and random asteroids in effect: a transition uses the next normal section's (same rule as levelFile.ts). */
-function effectiveSettings(i) {
-  if (!isTransition(sections[i])) return sections[i];
-  return sections.slice(i + 1).find((x) => !isTransition(x)) ?? sections.slice(0, i).reverse().find((x) => !isTransition(x)) ?? sections[i];
-}
-/** Label for a section's speed: "80 px/s", or "80 → 160 px/s" for a transition. */
-function speedLabel(i) {
-  if (!isTransition(sections[i])) return `${sections[i].speed} px/s`;
-  const { from, to } = blendSpeeds(i);
-  return `${from} → ${to} px/s`;
-}
-/** Seconds for the ship to reach each point, every TIME_STEP px (speed varies inside transitions). */
+/**
+ * Seconds for the ship to reach each point, every TIME_STEP px. Same rule as the game: when the
+ * ship crosses a section's start, speed eases from where it was to the section's over `ease` s.
+ */
 const TIME_STEP = 4;
 function timeTable() {
-  const total = totalLength(), times = [0];
-  for (let d = 0; d < total; d += TIME_STEP) times.push(times[times.length - 1] + TIME_STEP / speedAt(d + TIME_STEP / 2));
+  const total = totalLength(), st = starts(), times = [0];
+  if (!sections.length) return times;
+  let i = 0, speed = sections[0].speed, from = speed, since = 0, t = 0, d = 0, next = TIME_STEP;
+  const dt = 1 / 120;
+  while (d < total && times.length < 100000) {
+    while (i + 1 < sections.length && d >= st[i + 1]) { i++; from = speed; since = 0; }
+    const ease = sections[i].ease ?? 1.5;
+    speed = from + (sections[i].speed - from) * (ease > 0 ? Math.min(1, since / ease) : 1);
+    d += speed * dt; t += dt; since += dt;
+    while (d >= next && next <= total) { times.push(t); next += TIME_STEP; }
+  }
   return times;
 }
 function timeAt(dist, times = timeTable()) { return times[Math.min(times.length - 1, Math.max(0, Math.round(dist / TIME_STEP)))]; }
@@ -204,7 +187,7 @@ function setStatus(text, cls = '') { $('status').textContent = text; $('status')
 function scheduleSave() { clearTimeout(saveTimer); setStatus('Unsaved…', 'busy'); saveTimer = setTimeout(save, 400); }
 async function save() {
   clearTimeout(saveTimer);
-  const level = { sections: sections.map(({ type, speed, ...s }) => ({ ...s, ...(type === 'transition' ? { type } : { speed }), things: s.things
+  const level = { sections: sections.map((s) => ({ ...s, things: s.things
     .slice().sort((a, b) => a.y - b.y || a.x - b.x)
     .map((t) => t.kind === 'ring' ? { kind: 'ring', x: t.x, y: t.y }
       : t.kind === 'target' ? { kind: 'target', x: t.x, y: t.y, vx: t.vx, vy: t.vy }
@@ -229,6 +212,7 @@ async function load() {
     if (!res.ok) { setStatus('Error', 'bad'); $('error').textContent = body.error; return; }
     info = body.info;
     sections = body.level.sections;
+    for (const s of sections) s.ease ??= 1.5;
     for (const s of sections) for (const t of s.things) { t.id = nextId++; if (t.kind !== 'ring') { t.vx ??= 0; t.vy ??= 0; } }
     view.z = Math.max(0.5, Math.min(2.5, (view.w - 140) / WIDTH));
     view.camDist = -40 / view.z;
@@ -301,8 +285,6 @@ function render() {
     }
     // Center line
     ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(Math.round(sx(WIDTH / 2)), top, 1, bottom - top);
-    // Transition sections are tinted: speed blends across them
-    if (isTransition(s)) { ctx.fillStyle = 'rgba(47,111,255,0.12)'; ctx.fillRect(left, top, right - left, bottom - top); }
   });
   // Section edges and labels
   ctx.font = '12px ui-monospace, Menlo, monospace'; ctx.textBaseline = 'bottom';
@@ -313,9 +295,9 @@ function render() {
     ctx.fillStyle = '#c8d2dc';
     ctx.fillText(`${s.name}`, left + 6, sy(st[i]) - 6);
     ctx.fillStyle = '#7c8796';
-    ctx.fillStyle = isTransition(s) ? '#7fa8ff' : '#7c8796';
-    const eff = effectiveSettings(i);
-    ctx.fillText(`${isTransition(s) ? 'transition · ' : ''}${speedLabel(i)} · guns ${eff.guns ? 'on' : 'off'}${eff.randomAsteroids ? ' · random asteroids' : ''}`, left + 6, sy(st[i]) - 20);
+    ctx.fillText(`${s.speed} px/s${i > 0 ? ` (ease ${s.ease ?? 1.5}s)` : ''} · guns ${s.guns ? 'on' : 'off'}${s.randomAsteroids ? ' · random asteroids' : ''}`, left + 6, sy(st[i]) - 20);
+    // Where speed and guns change, as the blue line the game shows
+    if (i > 0) { ctx.fillStyle = '#2f6fff'; ctx.fillRect(left, Math.round(sy(st[i])) - 1, right - left, 2); }
   });
   ctx.fillStyle = '#ff9a9a'; ctx.fillRect(left - 12, Math.round(sy(0)) - 1, right - left + 24, 2);
   ctx.fillStyle = '#ff9a9a'; ctx.textBaseline = 'top'; ctx.fillText('START', left + 6, sy(0) + 6);
@@ -567,11 +549,8 @@ function renderSections() {
     later.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i, 2, sections[i + 1], s)); };
     const earlier = el('button', { textContent: '↓', title: 'Play earlier', disabled: i === 0 });
     earlier.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i - 1, 2, s, sections[i - 1])); };
-    const insertTr = el('button', { textContent: '+ transition before', title: 'Insert a transition section just before this one (pushes this section and everything after it up)', style: 'padding:1px 6px;font-size:11px' });
-    insertTr.onclick = (e) => {
-      e.stopPropagation();
-      change(() => sections.splice(i, 0, { name: 'Transition', type: 'transition', height: 240, guns: s.guns, randomAsteroids: s.randomAsteroids, things: [] }));
-    };
+    const ease = el('input', { type: 'number', value: s.ease ?? 1.5, min: 0, step: 0.5, style: 'width:70px', disabled: i === 0, title: i === 0 ? 'The first section starts at its speed' : 'Seconds to ease into this speed after crossing the blue line' });
+    ease.onchange = () => { const v = Number(ease.value); if (v >= 0) change(() => (s.ease = v)); else ease.value = s.ease ?? 1.5; };
     const del = el('button', { textContent: '✕', title: 'Delete section', disabled: sections.length === 1 });
     del.onclick = (e) => {
       e.stopPropagation();
@@ -580,18 +559,12 @@ function renderSections() {
     };
     const times = timeTable();
     const secs = (timeAt(st[i] + s.height, times) - timeAt(st[i], times)).toFixed(1);
-    const card = el('div', { className: 'section' + (isTransition(s) ? ' transition' : '') + (hover.over && sectionAt(hover.dist) === i ? ' current' : '') },
+    const card = el('div', { className: 'section' + (hover.over && sectionAt(hover.dist) === i ? ' current' : '') },
       name,
-      el('div', { className: 'row' },
-        ...(isTransition(s)
-          ? [el('span', { textContent: `blend ${speedLabel(i)}`, style: 'color:#7fa8ff' })]
-          : [el('span', { textContent: 'speed' }), speed]),
-        el('span', { className: 'btns' }, later, earlier, del)),
-      isTransition(s)
-        ? el('div', { className: 'meta', textContent: 'guns & random asteroids: from the next section, from the start of this transition' })
-        : el('div', { className: 'row' }, el('label', { className: 'toggle' }, guns, 'guns'), el('label', { className: 'toggle' }, rand, 'random asteroids')),
-      el('div', { className: 'meta', textContent: `${s.height} px · ${secs} s · ${s.things.length} thing${s.things.length === 1 ? "" : "s"}` }),
-      ...(i > 0 && !isTransition(s) && !isTransition(sections[i - 1]) ? [el('div', { className: 'row' }, insertTr)] : []));
+      el('div', { className: 'row' }, el('span', { textContent: 'speed' }), speed, el('span', { className: 'btns' }, later, earlier, del)),
+      el('div', { className: 'row' }, el('span', { textContent: 'ease', title: 'Seconds to ease into this speed after crossing the blue line' }), ease, el('span', { textContent: 's', style: 'color:var(--dim)' })),
+      el('div', { className: 'row' }, el('label', { className: 'toggle' }, guns, 'guns'), el('label', { className: 'toggle' }, rand, 'random asteroids')),
+      el('div', { className: 'meta', textContent: `${s.height} px · ${secs} s · ${s.things.length} thing${s.things.length === 1 ? "" : "s"}` }));
     card.onclick = (e) => { if (e.target === card || e.target.className === 'meta') { view.camDist = st[i] - 30 / view.z; render(); } };
     for (const n of card.querySelectorAll('input')) n.onclick = (e) => e.stopPropagation();
     return card;
@@ -600,14 +573,8 @@ function renderSections() {
 }
 $('addSection').onclick = () => change(() => {
   const last = sections[sections.length - 1];
-  const lastSpeed = [...sections].reverse().find((x) => !isTransition(x))?.speed ?? 80;
-  sections.push({ name: `Section ${sections.length + 1}`, height: 480, speed: lastSpeed, guns: last?.guns ?? true, randomAsteroids: false, things: [] });
+  sections.push({ name: `Section ${sections.length + 1}`, height: 480, speed: last?.speed ?? 80, ease: 1.5, guns: last?.guns ?? true, randomAsteroids: false, things: [] });
   view.camDist = totalLength() - 480 - 30 / view.z;
-});
-$('addTransition').onclick = () => change(() => {
-  const last = sections[sections.length - 1];
-  sections.push({ name: 'Transition', type: 'transition', height: 240, guns: last?.guns ?? true, randomAsteroids: last?.randomAsteroids ?? false, things: [] });
-  view.camDist = totalLength() - 240 - 30 / view.z;
 });
 
 function renderProps() {
