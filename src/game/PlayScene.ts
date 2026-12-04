@@ -471,11 +471,12 @@ export class PlayScene implements Scene {
   }
 
   /**
-   * How far into the level the ship is. Things appear at the top of the screen, so the ship
-   * reaches a point in the level after another (screen height − ship's start height) px.
+   * How far into the level the "switch line" is: the point on screen where section speed and
+   * guns change, `WORLD.sectionSwitchPoint` of the way from the top of the screen (where
+   * things appear) down to the ship.
    */
   private shipDistance(): number {
-    return this.distanceTraveled - (this.height - SHIP_START_FROM_BOTTOM)
+    return this.distanceTraveled - (this.height - SHIP_START_FROM_BOTTOM) * WORLD.sectionSwitchPoint
   }
 
   /** The ship has passed the level's last section. */

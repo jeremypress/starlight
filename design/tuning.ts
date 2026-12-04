@@ -33,6 +33,11 @@ export const WORLD = {
   /** How quickly the scroll speed eases to a new section's speed, px/s per second. */
   speedChange: 60,
   /**
+   * Where a new section's speed and guns kick in: once its start line has scrolled this far
+   * down the screen. 0 = as soon as it appears at the top, 1 = when it reaches your ship.
+   */
+  sectionSwitchPoint: 0.5,
+  /**
    * When you steer sideways, the world (stars, asteroids, rings) slides the other way at this
    * fraction of your speed. It makes the ship feel like it's moving through space.
    */
