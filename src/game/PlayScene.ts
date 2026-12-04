@@ -21,7 +21,7 @@ import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroi
 import { difficultyAt } from './difficulty.ts'
 import { ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
-import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings, type TargetThing } from './level.ts'
+import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, levelSpeedAt, type AsteroidThing, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
 import levelJson from '../../design/level.json?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
@@ -52,7 +52,6 @@ const MAX_TILT_BACK = SHIP.tiltForFullBack
 const MAX_SIDE_SPEED = SHIP.sideSpeed
 const MAX_VERTICAL_SPEED = SHIP.verticalSpeed
 const MAX_BANK = degToRad(SHIP.bankAngle)
-const SPEED_CHANGE = WORLD.speedChange
 
 // HUD layout
 const TILT_PAD_SIZE = 44 // tilt pad in the top-right corner
@@ -143,7 +142,7 @@ export class PlayScene implements Scene {
   private shipVelocityX = 0
   private shipRotation = 0
   private shipScaleY = 1
-  private scrollSpeed = ENDLESS.startSpeed // px/s
+  private scrollSpeed = levelSpeedAt(LEVEL, 0) // px/s
   private distanceTraveled = 0
   private timeSinceLastSpawn = 0 // ms
   private dead = false
@@ -201,7 +200,7 @@ export class PlayScene implements Scene {
     this.ammo = fullAmmo()
     this.distanceTraveled = 0
     this.timeSinceLastSpawn = 0
-    this.scrollSpeed = ENDLESS.startSpeed
+    this.scrollSpeed = levelSpeedAt(LEVEL, 0)
     this.shipX = SHIP_START_X
     this.shipY = this.height - SHIP_START_FROM_BOTTOM
     this.shipVelocityX = 0
@@ -244,12 +243,19 @@ export class PlayScene implements Scene {
 
     // The world scrolls on its own: at the speed of the section the ship is in, then faster
     // and faster once the ship has passed the end of the level and the endless run begins
+    // Speed is set by where the ship is in the level: each section's transition zone blends
+    // it from the previous section's speed, and the endless run blends in after the end.
     const endless = this.inEndlessRun()
     if (endless) this.endlessTime += dt
     const ramp = difficultyAt(this.endlessTime)
-    const targetSpeed = endless ? ramp.scrollSpeed : this.settings.speed
-    // Ease toward the target speed instead of jumping, so section changes feel smooth
-    this.scrollSpeed += clamp(targetSpeed - this.scrollSpeed, -SPEED_CHANGE * dt, SPEED_CHANGE * dt)
+    const levelSpeed = levelSpeedAt(LEVEL, this.shipDistance())
+    if (endless) {
+      const into = this.shipDistance() - LEVEL.length
+      const t = ENDLESS.transition > 0 ? Math.min(1, into / ENDLESS.transition) : 1
+      this.scrollSpeed = levelSpeed + (ramp.scrollSpeed - levelSpeed) * t
+    } else {
+      this.scrollSpeed = levelSpeed
+    }
     this.distanceTraveled += this.scrollSpeed * dt
 
     // Level script: place whatever the level has for the distance we just covered
@@ -471,12 +477,11 @@ export class PlayScene implements Scene {
   }
 
   /**
-   * How far into the level the "switch line" is: the point on screen where section speed and
-   * guns change, `WORLD.sectionSwitchPoint` of the way from the top of the screen (where
-   * things appear) down to the ship.
+   * How far into the level the ship is. Things appear at the top of the screen, so the ship
+   * reaches a point in the level after another (screen height − ship's start height) px.
    */
   private shipDistance(): number {
-    return this.distanceTraveled - (this.height - SHIP_START_FROM_BOTTOM) * WORLD.sectionSwitchPoint
+    return this.distanceTraveled - (this.height - SHIP_START_FROM_BOTTOM)
   }
 
   /** The ship has passed the level's last section. */

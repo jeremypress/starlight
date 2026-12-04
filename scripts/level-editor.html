@@ -7,7 +7,7 @@
   :root { --bg: #101318; --panel: #181c23; --line: #2a303a; --text: #d6dde6; --dim: #7c8796; --accent: #fff36b; --bad: #ff6a6a; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--text); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: auto 1fr; overflow: hidden; }
+  body { user-select: none; -webkit-user-select: none; background: var(--bg); color: var(--text); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: auto 1fr; overflow: hidden; }
   header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
   header h1 { font-size: 15px; margin: 0; }
   #status { color: var(--dim); }
@@ -142,15 +142,24 @@ function placeThing(t, x, dist) {
   t.x = x; t.y = dist - starts()[si];
   sections[si].things.push(t);
 }
-function timeAt(dist) {
-  let t = 0, s = 0;
-  for (const sec of sections) {
-    const part = Math.min(sec.height, Math.max(0, dist - s));
-    t += part / sec.speed; s += sec.height;
-    if (dist <= s) return t;
-  }
-  return t;
+/** Speed when the ship is `dist` into the level: same rule as levelSpeedAt in src/game/level.ts. */
+function speedAt(dist) {
+  const st = starts();
+  let i = 0;
+  while (i + 1 < sections.length && dist >= st[i + 1]) i++;
+  const s = sections[i], into = dist - st[i], tr = Math.min(s.transition || 0, s.height);
+  if (i === 0 || tr <= 0 || into >= tr) return s.speed;
+  const from = sections[i - 1].speed;
+  return from + (s.speed - from) * Math.max(0, into / tr);
 }
+/** Seconds for the ship to reach each point, every TIME_STEP px (speed varies inside transitions). */
+const TIME_STEP = 4;
+function timeTable() {
+  const total = totalLength(), times = [0];
+  for (let d = 0; d < total; d += TIME_STEP) times.push(times[times.length - 1] + TIME_STEP / speedAt(d + TIME_STEP / 2));
+  return times;
+}
+function timeAt(dist, times = timeTable()) { return times[Math.min(times.length - 1, Math.max(0, Math.round(dist / TIME_STEP)))]; }
 
 // ---- History & saving ---------------------------------------------------------------------
 const snapshot = () => JSON.stringify(sections);
@@ -201,6 +210,7 @@ async function load() {
     if (!res.ok) { setStatus('Error', 'bad'); $('error').textContent = body.error; return; }
     info = body.info;
     sections = body.level.sections;
+    for (const s of sections) s.transition ??= 0;
     for (const s of sections) for (const t of s.things) { t.id = nextId++; if (t.kind !== 'ring') { t.vx ??= 0; t.vy ??= 0; } }
     view.z = Math.max(0.5, Math.min(2.5, (view.w - 140) / WIDTH));
     view.camDist = -40 / view.z;
@@ -273,6 +283,16 @@ function render() {
     }
     // Center line
     ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(Math.round(sx(WIDTH / 2)), top, 1, bottom - top);
+    // Transition zone: speed blends from the previous section's across it
+    const tr = Math.min(s.transition || 0, s.height);
+    if (i > 0 && tr > 0) {
+      const bandTop = sy(st[i] + tr);
+      ctx.fillStyle = 'rgba(255,207,74,0.07)'; ctx.fillRect(left, bandTop, right - left, bottom - bandTop);
+      ctx.fillStyle = drag?.kind === 'transition' && drag.si === i ? '#fff36b' : 'rgba(255,207,74,0.55)';
+      for (let x = left; x < right; x += 10) ctx.fillRect(x, Math.round(bandTop), 5, 1); // dashed top edge
+      ctx.fillStyle = 'rgba(255,207,74,0.8)'; ctx.textBaseline = 'top';
+      ctx.fillText(`${sections[i - 1].speed} → ${s.speed} px/s`, right - 130, bandTop + 4);
+    }
   });
   // Section edges and labels
   ctx.font = '12px ui-monospace, Menlo, monospace'; ctx.textBaseline = 'bottom';
@@ -289,11 +309,11 @@ function render() {
   ctx.fillStyle = '#ff9a9a'; ctx.textBaseline = 'top'; ctx.fillText('START', left + 6, sy(0) + 6);
   ctx.fillStyle = '#7c8796'; ctx.textBaseline = 'bottom'; ctx.fillText('↑ endless asteroid run', left + 6, sy(total) - 6);
 
-  // Time ruler on the right
+  // Time ruler on the right: when the ship reaches each point
   ctx.textBaseline = 'middle';
-  const step = timeStep();
+  const step = timeStep(), times = timeTable();
   for (let t = 0, d = 0; d <= total; t += step) {
-    d = distAtTime(t);
+    d = distAtTime(t, times);
     if (d > total) break;
     const y = sy(d);
     if (y < -20 || y > view.h + 20) continue;
@@ -328,14 +348,11 @@ function render() {
   }
 }
 function timeStep() { const pxPerSec = (sections[0]?.speed ?? 80) * view.z; return pxPerSec > 60 ? 1 : pxPerSec > 25 ? 2 : 5; }
-function distAtTime(time) {
-  let t = 0, s = 0;
-  for (const sec of sections) {
-    const dur = sec.height / sec.speed;
-    if (time <= t + dur) return s + (time - t) * sec.speed;
-    t += dur; s += sec.height;
-  }
-  return Infinity;
+function distAtTime(time, times) {
+  let lo = 0, hi = times.length - 1;
+  if (time > times[hi]) return Infinity;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (times[mid] < time) lo = mid + 1; else hi = mid; }
+  return lo * TIME_STEP;
 }
 
 // ---- Hit testing ---------------------------------------------------------------------------
@@ -348,6 +365,16 @@ function thingAt(px, py) {
     if (Math.abs(px - sx(t.x)) <= hw && Math.abs(py - sy(dist)) <= hh) return t;
   }
   return null;
+}
+/** The top edge of a section's transition zone under the pointer (section index), or -1. */
+function transitionEdgeAt(px, py) {
+  if (px < sx(0) || px > sx(WIDTH)) return -1;
+  const st = starts();
+  for (let i = 1; i < sections.length; i++) {
+    const tr = Math.min(sections[i].transition || 0, sections[i].height);
+    if (tr > 0 && Math.abs(py - sy(st[i] + tr)) <= 5) return i;
+  }
+  return -1;
 }
 function edgeAt(px, py) {
   if (px < sx(0) - 12 || px > sx(WIDTH) + 12) return -1;
@@ -366,6 +393,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   const edge = edgeAt(px, py);
   if (edge >= 0) { begin(); drag = { kind: 'resize', si: edge }; render(); return; }
+  const trEdge = transitionEdgeAt(px, py);
+  if (trEdge >= 0 && !thingAt(px, py)) { begin(); drag = { kind: 'transition', si: trEdge }; render(); return; }
   const t = thingAt(px, py);
   if (t) {
     if (e.shiftKey) { selected.has(t.id) ? selected.delete(t.id) : selected.add(t.id); refreshUi(); if (!selected.has(t.id)) return; }
@@ -387,7 +416,7 @@ canvas.addEventListener('pointermove', (e) => {
   const px = e.offsetX, py = e.offsetY;
   hover = { x: worldX(px), dist: worldDist(py), over: true };
   if (!drag) {
-    canvas.style.cursor = spaceDown ? 'grab' : edgeAt(px, py) >= 0 ? 'ns-resize' : thingAt(px, py) ? 'move' : 'default';
+    canvas.style.cursor = spaceDown ? 'grab' : edgeAt(px, py) >= 0 ? 'ns-resize' : thingAt(px, py) ? 'move' : transitionEdgeAt(px, py) >= 0 ? 'ns-resize' : 'default';
     render(); return;
   }
   if (drag.kind === 'pan') {
@@ -397,6 +426,11 @@ canvas.addEventListener('pointermove', (e) => {
     const s = sections[drag.si], start = starts()[drag.si];
     const minH = Math.max(GRID, ...s.things.map((t) => snapDist(t.y) + GRID));
     s.height = Math.max(minH, snapDist(worldDist(py) - start));
+    s.transition = Math.min(s.transition || 0, s.height);
+    refreshUi();
+  } else if (drag.kind === 'transition') {
+    const s = sections[drag.si], start = starts()[drag.si];
+    s.transition = Math.min(s.height, Math.max(0, snapDist(worldDist(py) - start)));
     refreshUi();
   } else if (drag.kind === 'move') {
     const o = drag.origin.get(drag.anchor);
@@ -418,7 +452,7 @@ canvas.addEventListener('pointerup', () => {
     const updates = [...drag.positions].map(([id, p]) => [findThing(id).t, p]);
     for (const [t, p] of updates) placeThing(t, p.x, p.dist);
     end();
-  } else if (drag?.kind === 'resize') end();
+  } else if (drag?.kind === 'resize' || drag?.kind === 'transition') end();
   drag = null; refreshUi();
 });
 canvas.addEventListener('pointerleave', () => { hover.over = false; render(); });
@@ -530,6 +564,8 @@ function renderSections() {
     name.onchange = () => change(() => (s.name = name.value.trim() || s.name));
     const speed = el('input', { type: 'number', value: s.speed, min: 10, step: 10, style: 'width:70px' });
     speed.onchange = () => { const v = Number(speed.value); if (v > 0) change(() => (s.speed = v)); else speed.value = s.speed; };
+    const tr = el('input', { type: 'number', value: s.transition || 0, min: 0, step: GRID, style: 'width:70px', disabled: i === 0, title: i === 0 ? 'The first section has nothing to blend from' : 'px at the start where speed blends in from the previous section' });
+    tr.onchange = () => { const v = Number(tr.value); if (v >= 0) change(() => (s.transition = Math.min(s.height, snapDist(v)))); else tr.value = s.transition; };
     const guns = el('input', { type: 'checkbox', checked: s.guns });
     guns.onchange = () => change(() => (s.guns = guns.checked));
     const rand = el('input', { type: 'checkbox', checked: s.randomAsteroids });
@@ -544,10 +580,12 @@ function renderSections() {
       if (s.things.length && !confirm(`Delete "${s.name}" and its ${s.things.length} things?`)) return;
       change(() => sections.splice(i, 1));
     };
-    const secs = (s.height / s.speed).toFixed(1);
+    const times = timeTable();
+    const secs = (timeAt(st[i] + s.height, times) - timeAt(st[i], times)).toFixed(1);
     const card = el('div', { className: 'section' + (hover.over && sectionAt(hover.dist) === i ? ' current' : '') },
       name,
       el('div', { className: 'row' }, el('span', { textContent: 'speed' }), speed, el('span', { className: 'btns' }, later, earlier, del)),
+      el('div', { className: 'row' }, el('span', { textContent: 'blend', title: 'Transition zone length, px' }), tr, el('span', { textContent: 'px', style: 'color:var(--dim)' })),
       el('div', { className: 'row' }, el('label', { className: 'toggle' }, guns, 'guns'), el('label', { className: 'toggle' }, rand, 'random asteroids')),
       el('div', { className: 'meta', textContent: `${s.height} px · ${secs} s · ${s.things.length} thing${s.things.length === 1 ? "" : "s"}` }));
     card.onclick = (e) => { if (e.target === card || e.target.className === 'meta') { view.camDist = st[i] - 30 / view.z; render(); } };
@@ -558,7 +596,7 @@ function renderSections() {
 }
 $('addSection').onclick = () => change(() => {
   const last = sections[sections.length - 1];
-  sections.push({ name: `Section ${sections.length + 1}`, height: 480, speed: last?.speed ?? 80, guns: last?.guns ?? true, randomAsteroids: false, things: [] });
+  sections.push({ name: `Section ${sections.length + 1}`, height: 480, speed: last?.speed ?? 80, transition: 240, guns: last?.guns ?? true, randomAsteroids: false, things: [] });
   view.camDist = totalLength() - 480 - 30 / view.z;
 });
 

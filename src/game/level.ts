@@ -41,7 +41,7 @@ export type Thing = AsteroidThing | RingThing | TargetThing
 // ---- Sections and the timeline --------------------------------------------------------
 
 export interface SectionSettings {
-  /** Scroll speed, px/s. The game eases to it rather than jumping. */
+  /** Scroll speed, px/s. It blends in across the section's transition zone. */
   speed: number
   /** Whether tapping fires. Off hides the ammo dots too. */
   guns: boolean
@@ -58,11 +58,44 @@ export type LevelEvent =
   /** A section starts: switch to its settings. */
   | { at: number; kind: 'section'; name: string; settings: SectionSettings }
 
+/** Where a section is in the level, and how its speed blends in. */
+export interface LevelSection {
+  /** Distance into the level where the section starts, px. */
+  start: number
+  length: number
+  speed: number
+  /**
+   * Length of the transition zone at the section's start, px. Across it, speed blends from the
+   * previous section's speed to this one's. 0 = an instant switch.
+   */
+  transition: number
+}
+
 export interface Level {
   /** Sorted by `at`: the distance scrolled, px, when the event happens. */
   events: LevelEvent[]
+  /** In play order. */
+  sections: LevelSection[]
   /** Total distance of all sections, px. After this the endless asteroid run takes over. */
   length: number
+}
+
+/**
+ * Scroll speed when the ship is `distance` px into the level. Inside a section's transition
+ * zone it blends linearly from the previous section's speed to this section's; before the
+ * level starts it's the first section's speed, and past the end, the last one's.
+ */
+export function levelSpeedAt(level: Level, distance: number): number {
+  const sections = level.sections
+  if (sections.length === 0) return DEFAULT_SETTINGS.speed
+  let i = 0
+  while (i + 1 < sections.length && distance >= sections[i + 1].start) i++
+  const s = sections[i]
+  const into = distance - s.start
+  if (i === 0 || s.transition <= 0 || into >= s.transition) return s.speed
+  const from = sections[i - 1].speed
+  const t = Math.max(0, into / s.transition)
+  return from + (s.speed - from) * t
 }
 
 /**

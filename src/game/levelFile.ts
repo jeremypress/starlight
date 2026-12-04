@@ -10,6 +10,7 @@
  *         "name": "Flying lesson",
  *         "height": 912,                   // length of the section, px of scrolling
  *         "speed": 80, "guns": false, "randomAsteroids": false,
+ *         "transition": 240,               // px at the start where speed blends in from the previous section
  *         "things": [
  *           { "kind": "ring", "x": 180, "y": 192 },
  *           { "kind": "asteroid", "size": "big", "x": 60, "y": 48, "vx": -40, "vy": 0 },
@@ -22,7 +23,7 @@
  * px: it appears at the top of the screen once the world has scrolled that far past the
  * section's start.
  */
-import { ASTEROID_SIZES, type AsteroidSize, type Level, type LevelEvent, type Thing } from './level.ts'
+import { ASTEROID_SIZES, type AsteroidSize, type Level, type LevelEvent, type LevelSection, type Thing } from './level.ts'
 
 export interface LevelFileThing {
   kind: 'asteroid' | 'ring' | 'target'
@@ -37,6 +38,8 @@ export interface LevelFileSection {
   name: string
   height: number
   speed: number
+  /** Optional; 0 if missing. */
+  transition?: number
   guns: boolean
   randomAsteroids: boolean
   things: LevelFileThing[]
@@ -60,6 +63,7 @@ export function checkLevelFile(data: unknown): LevelFile {
     if (typeof s.name !== 'string') fail(`${where}: name must be text`)
     if (!isNum(s.height) || s.height <= 0) fail(`${where}: height must be a positive number`)
     if (!isNum(s.speed) || s.speed <= 0) fail(`${where}: speed must be a positive number`)
+    if (s.transition !== undefined && (!isNum(s.transition) || s.transition < 0)) fail(`${where}: transition must be 0 or more`)
     if (typeof s.guns !== 'boolean') fail(`${where}: guns must be true or false`)
     if (typeof s.randomAsteroids !== 'boolean') fail(`${where}: randomAsteroids must be true or false`)
     if (!Array.isArray(s.things)) fail(`${where}: things must be a list`)
@@ -87,8 +91,10 @@ function thingFor(t: LevelFileThing): Thing {
 export function levelFromFile(data: unknown): Level {
   const file = checkLevelFile(data)
   const events: LevelEvent[] = []
+  const sections: LevelSection[] = []
   let start = 0
   for (const s of file.sections) {
+    sections.push({ start, length: s.height, speed: s.speed, transition: Math.min(s.transition ?? 0, s.height) })
     events.push({
       at: start,
       kind: 'section',
@@ -101,5 +107,5 @@ export function levelFromFile(data: unknown): Level {
     start += s.height
   }
   events.sort((a, b) => a.at - b.at)
-  return { events, length: start }
+  return { events, sections, length: start }
 }

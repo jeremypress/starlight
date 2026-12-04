@@ -30,13 +30,6 @@ export const SHIP = {
 
 /** The scrolling world. */
 export const WORLD = {
-  /** How quickly the scroll speed eases to a new section's speed, px/s per second. */
-  speedChange: 60,
-  /**
-   * Where a new section's speed and guns kick in: once its start line has scrolled this far
-   * down the screen. 0 = as soon as it appears at the top, 1 = when it reaches your ship.
-   */
-  sectionSwitchPoint: 0.5,
   /**
    * When you steer sideways, the world (stars, asteroids, rings) slides the other way at this
    * fraction of your speed. It makes the ship feel like it's moving through space.
@@ -46,6 +39,8 @@ export const WORLD = {
 
 /** The endless asteroid run that starts after the level's last section. */
 export const ENDLESS = {
+  /** Over this many px after the level ends, speed blends from the last section's into the endless run's. */
+  transition: 240,
   /** Scroll speed when the endless run starts… */
   startSpeed: 80,
   /** …rising steadily to this… */
