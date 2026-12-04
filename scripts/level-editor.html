@@ -154,7 +154,7 @@ function timeTable() {
   const dt = 1 / 120;
   while (d < total && times.length < 100000) {
     while (i + 1 < sections.length && d >= st[i + 1]) { i++; from = speed; since = 0; }
-    const ease = sections[i].ease ?? 1.5;
+    const ease = sections[i].ease ?? 0.75;
     speed = from + (sections[i].speed - from) * (ease > 0 ? Math.min(1, since / ease) : 1);
     d += speed * dt; t += dt; since += dt;
     while (d >= next && next <= total) { times.push(t); next += TIME_STEP; }
@@ -212,7 +212,7 @@ async function load() {
     if (!res.ok) { setStatus('Error', 'bad'); $('error').textContent = body.error; return; }
     info = body.info;
     sections = body.level.sections;
-    for (const s of sections) s.ease ??= 1.5;
+    for (const s of sections) s.ease ??= 0.75;
     for (const s of sections) for (const t of s.things) { t.id = nextId++; if (t.kind !== 'ring') { t.vx ??= 0; t.vy ??= 0; } }
     view.z = Math.max(0.5, Math.min(2.5, (view.w - 140) / WIDTH));
     view.camDist = -40 / view.z;
@@ -295,7 +295,7 @@ function render() {
     ctx.fillStyle = '#c8d2dc';
     ctx.fillText(`${s.name}`, left + 6, sy(st[i]) - 6);
     ctx.fillStyle = '#7c8796';
-    ctx.fillText(`${s.speed} px/s${i > 0 ? ` (ease ${s.ease ?? 1.5}s)` : ''} · guns ${s.guns ? 'on' : 'off'}${s.randomAsteroids ? ' · random asteroids' : ''}`, left + 6, sy(st[i]) - 20);
+    ctx.fillText(`${s.speed} px/s${i > 0 ? ` (ease ${s.ease ?? 0.75}s)` : ''} · guns ${s.guns ? 'on' : 'off'}${s.randomAsteroids ? ' · random asteroids' : ''}`, left + 6, sy(st[i]) - 20);
     // Where speed and guns change, as the blue line the game shows
     if (i > 0) { ctx.fillStyle = '#2f6fff'; ctx.fillRect(left, Math.round(sy(st[i])) - 1, right - left, 2); }
   });
@@ -549,8 +549,8 @@ function renderSections() {
     later.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i, 2, sections[i + 1], s)); };
     const earlier = el('button', { textContent: '↓', title: 'Play earlier', disabled: i === 0 });
     earlier.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i - 1, 2, s, sections[i - 1])); };
-    const ease = el('input', { type: 'number', value: s.ease ?? 1.5, min: 0, step: 0.5, style: 'width:70px', disabled: i === 0, title: i === 0 ? 'The first section starts at its speed' : 'Seconds to ease into this speed after crossing the blue line' });
-    ease.onchange = () => { const v = Number(ease.value); if (v >= 0) change(() => (s.ease = v)); else ease.value = s.ease ?? 1.5; };
+    const ease = el('input', { type: 'number', value: s.ease ?? 0.75, min: 0, step: 0.5, style: 'width:70px', disabled: i === 0, title: i === 0 ? 'The first section starts at its speed' : 'Seconds to ease into this speed after crossing the blue line' });
+    ease.onchange = () => { const v = Number(ease.value); if (v >= 0) change(() => (s.ease = v)); else ease.value = s.ease ?? 0.75; };
     const del = el('button', { textContent: '✕', title: 'Delete section', disabled: sections.length === 1 });
     del.onclick = (e) => {
       e.stopPropagation();
@@ -573,7 +573,7 @@ function renderSections() {
 }
 $('addSection').onclick = () => change(() => {
   const last = sections[sections.length - 1];
-  sections.push({ name: `Section ${sections.length + 1}`, height: 480, speed: last?.speed ?? 80, ease: 1.5, guns: last?.guns ?? true, randomAsteroids: false, things: [] });
+  sections.push({ name: `Section ${sections.length + 1}`, height: 480, speed: last?.speed ?? 80, ease: 0.75, guns: last?.guns ?? true, randomAsteroids: false, things: [] });
   view.camDist = totalLength() - 480 - 30 / view.z;
 });
 

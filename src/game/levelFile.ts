@@ -10,7 +10,7 @@
  *         "name": "Flying lesson",
  *         "height": 912,                   // length of the section, px of scrolling
  *         "speed": 80, "guns": false, "randomAsteroids": false,
- *         "ease": 1.5,                     // optional: seconds to ease into this speed once the ship crosses the section's start
+ *         "ease": 0.75,                    // optional: seconds to ease into this speed once the ship crosses the section's start
  *         "things": [
  *           { "kind": "ring", "x": 180, "y": 192 },
  *           { "kind": "asteroid", "size": "big", "x": 60, "y": 48, "vx": -40, "vy": 0 },
@@ -38,7 +38,7 @@ export interface LevelFileSection {
   name: string
   height: number
   speed: number
-  /** Seconds to ease into this section's speed after the ship crosses its start. Default 1.5. */
+  /** Seconds to ease into this section's speed after the ship crosses its start. Default 0.75. */
   ease?: number
   guns: boolean
   randomAsteroids: boolean

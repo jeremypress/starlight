@@ -52,7 +52,7 @@ export interface SectionSettings {
 }
 
 /** Used before the first section starts, and for any setting a level doesn't specify. */
-export const DEFAULT_SETTINGS: SectionSettings = { speed: ENDLESS.startSpeed, ease: 1.5, guns: true, randomAsteroids: false }
+export const DEFAULT_SETTINGS: SectionSettings = { speed: ENDLESS.startSpeed, ease: 0.75, guns: true, randomAsteroids: false }
 
 export type LevelEvent =
   /** Place `thing` at the top of the screen, centered at horizontal position `x`. */

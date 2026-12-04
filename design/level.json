@@ -2,9 +2,9 @@
   "sections": [
     {
       "name": "Flying Lesson",
-      "height": 936,
+      "height": 600,
       "speed": 80,
-      "ease": 1.5,
+      "ease": 0.75,
       "guns": false,
       "randomAsteroids": false,
       "things": [
@@ -16,33 +16,33 @@
     },
     {
       "name": "Asteroid Maze",
-      "height": 672,
+      "height": 696,
       "speed": 160,
-      "ease": 1.5,
+      "ease": 0.75,
       "guns": false,
       "randomAsteroids": false,
       "things": [
-        { "kind": "asteroid", "x": 60, "y": 168, "size": "big", "vx": 20, "vy": 20 },
-        { "kind": "asteroid", "x": 108, "y": 216, "size": "big", "vx": 20, "vy": 20 },
-        { "kind": "asteroid", "x": 156, "y": 264, "size": "big", "vx": 20, "vy": 20 },
-        { "kind": "asteroid", "x": 300, "y": 360, "size": "big", "vx": -20, "vy": 0 },
-        { "kind": "asteroid", "x": 36, "y": 408, "size": "small", "vx": 0, "vy": 30 },
-        { "kind": "asteroid", "x": 84, "y": 408, "size": "small", "vx": 0, "vy": 30 },
-        { "kind": "asteroid", "x": 276, "y": 432, "size": "big", "vx": -20, "vy": 0 },
-        { "kind": "asteroid", "x": 36, "y": 480, "size": "big", "vx": 0, "vy": 30 }
+        { "kind": "asteroid", "x": 60, "y": 312, "size": "big", "vx": 20, "vy": 20 },
+        { "kind": "asteroid", "x": 108, "y": 360, "size": "big", "vx": 20, "vy": 20 },
+        { "kind": "asteroid", "x": 156, "y": 408, "size": "big", "vx": 20, "vy": 20 },
+        { "kind": "asteroid", "x": 300, "y": 504, "size": "big", "vx": -20, "vy": 0 },
+        { "kind": "asteroid", "x": 36, "y": 552, "size": "small", "vx": 0, "vy": 30 },
+        { "kind": "asteroid", "x": 84, "y": 552, "size": "small", "vx": 0, "vy": 30 },
+        { "kind": "asteroid", "x": 276, "y": 576, "size": "big", "vx": -20, "vy": 0 },
+        { "kind": "asteroid", "x": 36, "y": 624, "size": "big", "vx": 0, "vy": 30 }
       ]
     },
     {
       "name": "gun range",
-      "height": 480,
+      "height": 648,
       "speed": 120,
-      "ease": 1.5,
+      "ease": 0.75,
       "guns": true,
       "randomAsteroids": false,
       "things": [
-        { "kind": "target", "x": 180, "y": 168, "vx": 0, "vy": 0 },
-        { "kind": "target", "x": 60, "y": 312, "vx": 30, "vy": 0 },
-        { "kind": "target", "x": 324, "y": 408, "vx": -60, "vy": 0 }
+        { "kind": "target", "x": 180, "y": 360, "vx": 0, "vy": 0 },
+        { "kind": "target", "x": 60, "y": 504, "vx": 30, "vy": 0 },
+        { "kind": "target", "x": 324, "y": 600, "vx": -60, "vy": 0 }
       ]
     }
   ]

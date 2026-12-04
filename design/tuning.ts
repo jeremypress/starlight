@@ -46,7 +46,7 @@ export const WORLD = {
 /** The endless asteroid run that starts after the level's last section. */
 export const ENDLESS = {
   /** Seconds the speed takes to ease from the last section's into the endless run's. */
-  ease: 1.5,
+  ease: 0.75,
   /** Scroll speed when the endless run starts… */
   startSpeed: 80,
   /** …rising steadily to this… */
