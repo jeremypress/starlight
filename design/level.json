@@ -17,7 +17,7 @@
       "name": "Asteroid Maze",
       "height": 816,
       "speed": 160,
-      "guns": true,
+      "guns": false,
       "randomAsteroids": false,
       "things": [
         { "kind": "asteroid", "x": 60, "y": 168, "size": "big", "vx": 20, "vy": 20 },
@@ -28,6 +28,21 @@
         { "kind": "asteroid", "x": 84, "y": 408, "size": "small", "vx": 0, "vy": 30 },
         { "kind": "asteroid", "x": 276, "y": 432, "size": "big", "vx": -20, "vy": 0 },
         { "kind": "asteroid", "x": 36, "y": 480, "size": "big", "vx": 0, "vy": 30 }
+      ]
+    },
+    {
+      "name": "gun range",
+      "height": 480,
+      "speed": 160,
+      "guns": true,
+      "randomAsteroids": false,
+      "things": [
+        { "kind": "target", "x": 180, "y": 72, "vx": 0, "vy": 0 },
+        { "kind": "target", "x": 84, "y": 192, "vx": 0, "vy": 0 },
+        { "kind": "target", "x": 276, "y": 192, "vx": 0, "vy": 0 },
+        { "kind": "target", "x": 180, "y": 312, "vx": 60, "vy": 0 },
+        { "kind": "target", "x": 108, "y": 432, "vx": 0, "vy": 0 },
+        { "kind": "target", "x": 252, "y": 432, "vx": 0, "vy": 0 }
       ]
     }
   ]

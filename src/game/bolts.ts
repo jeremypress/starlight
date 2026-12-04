@@ -40,14 +40,15 @@ export function boltSweptRect(bolt: Bolt, dt: number): Rect {
 /**
  * Match bolts against targets. Each bolt hits at most one target — the lowest one it touches,
  * since it's flying up and reaches that one first — and each target can only be hit once.
- * Returns the bolts that missed and the indices of the targets that were hit.
+ * Returns the bolts that missed, and the indices of the targets that were hit, each with
+ * the bolt that hit it.
  */
 export function resolveBoltHits(
   bolts: Bolt[],
   targets: Rect[],
   dt: number,
-): { remaining: Bolt[]; hitTargets: Set<number> } {
-  const hitTargets = new Set<number>()
+): { remaining: Bolt[]; hitTargets: Map<number, Bolt> } {
+  const hitTargets = new Map<number, Bolt>()
   const remaining: Bolt[] = []
   for (const bolt of bolts) {
     const swept = boltSweptRect(bolt, dt)
@@ -57,7 +58,7 @@ export function resolveBoltHits(
       if (hit === -1 || t.y + t.h > targets[hit].y + targets[hit].h) hit = i
     })
     if (hit === -1) remaining.push(bolt)
-    else hitTargets.add(hit)
+    else hitTargets.set(hit, bolt)
   }
   return { remaining, hitTargets }
 }

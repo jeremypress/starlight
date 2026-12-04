@@ -18,6 +18,19 @@ export const RING_HAPTIC: HapticPattern = [
   { time: 0.07, intensity: 0.9, sharpness: 1 },
 ]
 
+/** Shooting a target, off-center: a solid knock. */
+export const TARGET_HIT_HAPTIC: HapticPattern = [
+  { time: 0, intensity: 0.8, sharpness: 0.6 },
+  { time: 0.01, intensity: 0.5, sharpness: 0.3, duration: 0.1, fadeOut: true },
+]
+
+/** Bullseye! A hard crack, a second crack, and a long deep rumble. */
+export const BULLSEYE_HAPTIC: HapticPattern = [
+  { time: 0, intensity: 1, sharpness: 1 },
+  { time: 0.06, intensity: 1, sharpness: 0.7 },
+  { time: 0.07, intensity: 1, sharpness: 0.1, duration: 0.35, fadeOut: true },
+]
+
 /**
  * An asteroid exploding: a sharp crack, then a short low rumble that dies away. Closer
  * explosions are stronger, deeper and rumble longer; far ones are a light, crisper tap.

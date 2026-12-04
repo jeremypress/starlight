@@ -83,11 +83,21 @@ export const GUNS = {
   boltHeight: 12,
 }
 
-/** Asteroids placed in the level, by their Size field in LDtk: width × height, px. */
+/** Asteroids placed in the level, by their size in the level editor: width × height, px. */
 export const ASTEROID_SIZES = {
   small: { w: 24, h: 20 },
   medium: { w: 40, h: 32 },
   big: { w: 58, h: 44 },
+}
+
+/** Targets to shoot. Hitting the bullseye (a bolt passing through its middle) gets a bigger explosion. */
+export const TARGETS = {
+  /** Width and height of a target, px. */
+  size: 36,
+  /** Width of the bullseye in the middle, px. A bolt whose center passes within it scores a bullseye. */
+  bullseyeSize: 10,
+  /** How much bigger the bullseye explosion is than a normal hit (2 = twice the size). */
+  bullseyeExplosion: 2.5,
 }
 
 /** Rings to fly through. */

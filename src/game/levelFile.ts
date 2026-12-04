@@ -12,7 +12,8 @@
  *         "speed": 80, "guns": false, "randomAsteroids": false,
  *         "things": [
  *           { "kind": "ring", "x": 180, "y": 192 },
- *           { "kind": "asteroid", "size": "big", "x": 60, "y": 48, "vx": -40, "vy": 0 }
+ *           { "kind": "asteroid", "size": "big", "x": 60, "y": 48, "vx": -40, "vy": 0 },
+ *           { "kind": "target", "x": 180, "y": 300, "vx": 0, "vy": 0 }
  *         ]
  *       }
  *     ]
@@ -24,7 +25,7 @@
 import { ASTEROID_SIZES, type AsteroidSize, type Level, type LevelEvent, type Thing } from './level.ts'
 
 export interface LevelFileThing {
-  kind: 'asteroid' | 'ring'
+  kind: 'asteroid' | 'ring' | 'target'
   x: number
   y: number
   size?: AsteroidSize
@@ -64,13 +65,13 @@ export function checkLevelFile(data: unknown): LevelFile {
     if (!Array.isArray(s.things)) fail(`${where}: things must be a list`)
     s.things.forEach((t, j) => {
       const what = `${where}, thing ${j + 1}`
-      if (t.kind !== 'asteroid' && t.kind !== 'ring') fail(`${what}: unknown kind "${t.kind}"`)
+      if (t.kind !== 'asteroid' && t.kind !== 'ring' && t.kind !== 'target') fail(`${what}: unknown kind "${t.kind}"`)
       if (!isNum(t.x) || !isNum(t.y)) fail(`${what}: x and y must be numbers`)
-      if (t.kind === 'asteroid') {
-        if (!(t.size && t.size in ASTEROID_SIZES)) fail(`${what}: size must be one of ${Object.keys(ASTEROID_SIZES).join(', ')}`)
-        if (t.vx !== undefined && !isNum(t.vx)) fail(`${what}: vx must be a number`)
-        if (t.vy !== undefined && !isNum(t.vy)) fail(`${what}: vy must be a number`)
+      if (t.kind === 'asteroid' && !(t.size && t.size in ASTEROID_SIZES)) {
+        fail(`${what}: size must be one of ${Object.keys(ASTEROID_SIZES).join(', ')}`)
       }
+      if (t.vx !== undefined && !isNum(t.vx)) fail(`${what}: vx must be a number`)
+      if (t.vy !== undefined && !isNum(t.vy)) fail(`${what}: vy must be a number`)
     })
   })
   return file
@@ -78,6 +79,7 @@ export function checkLevelFile(data: unknown): LevelFile {
 
 function thingFor(t: LevelFileThing): Thing {
   if (t.kind === 'ring') return { kind: 'ring' }
+  if (t.kind === 'target') return { kind: 'target', vx: t.vx ?? 0, vy: t.vy ?? 0 }
   return { kind: 'asteroid', size: t.size!, vx: t.vx ?? 0, vy: t.vy ?? 0 }
 }
 

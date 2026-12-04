@@ -130,6 +130,7 @@ const sectionAt = (dist) => {
 };
 function thingSize(t) {
   if (t.kind === 'ring') return { w: info.ring.width, h: info.ring.height };
+  if (t.kind === 'target') return { w: info.target.size, h: info.target.size };
   return info.asteroidSizes[t.size];
 }
 /** Put a thing at world position (x, dist), moving it to whichever section that's in. */
@@ -177,7 +178,9 @@ async function save() {
   clearTimeout(saveTimer);
   const level = { sections: sections.map((s) => ({ ...s, things: s.things
     .slice().sort((a, b) => a.y - b.y || a.x - b.x)
-    .map((t) => t.kind === 'ring' ? { kind: 'ring', x: t.x, y: t.y } : { kind: 'asteroid', x: t.x, y: t.y, size: t.size, vx: t.vx, vy: t.vy }) })) };
+    .map((t) => t.kind === 'ring' ? { kind: 'ring', x: t.x, y: t.y }
+      : t.kind === 'target' ? { kind: 'target', x: t.x, y: t.y, vx: t.vx, vy: t.vy }
+      : { kind: 'asteroid', x: t.x, y: t.y, size: t.size, vx: t.vx, vy: t.vy }) })) };
   setStatus('Saving…', 'busy');
   try {
     const res = await fetch('/api/level', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(level) });
@@ -198,7 +201,7 @@ async function load() {
     if (!res.ok) { setStatus('Error', 'bad'); $('error').textContent = body.error; return; }
     info = body.info;
     sections = body.level.sections;
-    for (const s of sections) for (const t of s.things) { t.id = nextId++; if (t.kind === 'asteroid') { t.vx ??= 0; t.vy ??= 0; } }
+    for (const s of sections) for (const t of s.things) { t.id = nextId++; if (t.kind !== 'ring') { t.vx ??= 0; t.vy ??= 0; } }
     view.z = Math.max(0.5, Math.min(2.5, (view.w - 140) / WIDTH));
     view.camDist = -40 / view.z;
     setStatus('Saved');
@@ -221,9 +224,12 @@ function drawThing(t, x, dist, { alpha = 1, isSelected = false } = {}) {
     ctx.strokeStyle = info.palette.ring; ctx.lineWidth = Math.max(1.5, 2 * z);
     ctx.beginPath(); ctx.ellipse(cx, cy, (w / 2) * z, (h / 2) * z, 0, 0, Math.PI * 2); ctx.stroke();
   } else {
-    ctx.fillStyle = info.palette.rockMid; ctx.fillRect(cx - (w / 2) * z, cy - (h / 2) * z, w * z, h * z);
-    ctx.fillStyle = info.palette.rockLight; ctx.fillRect(cx - (w / 2) * z, cy - (h / 2) * z, w * z, Math.max(1, 2 * z));
-    ctx.fillStyle = info.palette.rockDark; ctx.fillRect(cx - (w / 2) * z, cy + (h / 2) * z - Math.max(1, 2 * z), w * z, Math.max(1, 2 * z));
+    if (t.kind === 'target') drawTargetIcon(ctx, cx, cy, z);
+    else {
+      ctx.fillStyle = info.palette.rockMid; ctx.fillRect(cx - (w / 2) * z, cy - (h / 2) * z, w * z, h * z);
+      ctx.fillStyle = info.palette.rockLight; ctx.fillRect(cx - (w / 2) * z, cy - (h / 2) * z, w * z, Math.max(1, 2 * z));
+      ctx.fillStyle = info.palette.rockDark; ctx.fillRect(cx - (w / 2) * z, cy + (h / 2) * z - Math.max(1, 2 * z), w * z, Math.max(1, 2 * z));
+    }
     if (t.vx || t.vy) {
       // Arrow: where it goes in about half a second (vy > 0 falls toward you, i.e. down the screen)
       const ex = cx + t.vx * 0.5 * z, ey = cy + t.vy * 0.5 * z;
@@ -239,6 +245,13 @@ function drawThing(t, x, dist, { alpha = 1, isSelected = false } = {}) {
     ctx.setLineDash([]);
   }
   ctx.globalAlpha = 1;
+}
+
+/** Same rings as the game draws: outline, light, dark, light, bullseye. */
+function drawTargetIcon(c, cx, cy, z) {
+  const size = info.target.size, eye = info.target.bullseyeSize, band = (size - eye) / 6, p = info.palette;
+  const sq = (s, color) => { c.fillStyle = color; c.fillRect(cx - (s / 2) * z, cy - (s / 2) * z, s * z, s * z); };
+  sq(size, p.targetRing); sq(size - 2, p.targetFace); sq(size - band * 2, p.targetRing); sq(size - band * 4, p.targetFace); sq(eye, p.bullseye);
 }
 
 function render() {
@@ -433,13 +446,15 @@ const ADDABLE = [
   { label: 'Asteroid M', thing: { kind: 'asteroid', size: 'medium', vx: 0, vy: 0 } },
   { label: 'Asteroid L', thing: { kind: 'asteroid', size: 'big', vx: 0, vy: 0 } },
   { label: 'Ring', thing: { kind: 'ring' } },
+  { label: 'Target', thing: { kind: 'target', vx: 0, vy: 0 } },
 ];
 function buildAddPalette() {
   $('addPalette').replaceChildren(...ADDABLE.map((a) => {
     const el = document.createElement('div');
     const icon = document.createElement('canvas'); icon.width = 72; icon.height = 48;
     const ic = icon.getContext('2d'), { w, h } = thingSize(a.thing), k = Math.min(1, 64 / w, 40 / h);
-    if (a.thing.kind === 'ring') { ic.strokeStyle = info.palette.ring; ic.lineWidth = 2; ic.beginPath(); ic.ellipse(36, 24, w * k / 2, h * k / 2, 0, 0, Math.PI * 2); ic.stroke(); }
+    if (a.thing.kind === 'target') drawTargetIcon(ic, 36, 24, 1);
+    else if (a.thing.kind === 'ring') { ic.strokeStyle = info.palette.ring; ic.lineWidth = 2; ic.beginPath(); ic.ellipse(36, 24, w * k / 2, h * k / 2, 0, 0, Math.PI * 2); ic.stroke(); }
     else { ic.fillStyle = info.palette.rockMid; ic.fillRect(36 - w * k / 2, 24 - h * k / 2, w * k, h * k); ic.fillStyle = info.palette.rockLight; ic.fillRect(36 - w * k / 2, 24 - h * k / 2, w * k, 2); }
     el.append(icon, a.label);
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); ghost = { thing: { ...a.thing }, at: null, x0: e.clientX, y0: e.clientY, dragged: false }; });
@@ -553,7 +568,9 @@ function renderProps() {
   if (!things.length) { box.replaceChildren(el('div', { className: 'hint', textContent: 'Nothing selected. Click a thing, or drag one in from Add.' })); return; }
   const parts = [];
   const asteroids = things.filter((t) => t.kind === 'asteroid');
-  const title = things.length === 1 ? (things[0].kind === 'ring' ? 'Ring' : 'Asteroid') : `${things.length} selected`;
+  const movers = things.filter((t) => t.kind !== 'ring'); // asteroids and targets have vx/vy
+  const names = { ring: 'Ring', asteroid: 'Asteroid', target: 'Target' };
+  const title = things.length === 1 ? names[things[0].kind] : `${things.length} selected`;
   parts.push(el('div', { textContent: title, style: 'margin-bottom:10px;font-weight:600' }));
   const same = (list, key) => list.every((t) => t[key] === list[0][key]) ? list[0][key] : '';
   if (things.length === 1) {
@@ -569,13 +586,16 @@ function renderProps() {
       ...Object.keys(info.asteroidSizes).map((k) => el('option', { value: k, textContent: k })));
     size.value = same(asteroids, 'size');
     size.onchange = () => { if (size.value) change(() => asteroids.forEach((t) => (t.size = size.value))); };
+    parts.push(field('size', size));
+  }
+  if (movers.length === things.length) {
     const num = (key) => {
-      const v = same(asteroids, key);
+      const v = same(movers, key);
       const n = el('input', { type: 'number', value: v, step: 10, placeholder: v === '' ? '(mixed)' : '' });
-      n.onchange = () => { if (n.value !== '') change(() => asteroids.forEach((t) => (t[key] = Number(n.value)))); };
+      n.onchange = () => { if (n.value !== '') change(() => movers.forEach((t) => (t[key] = Number(n.value)))); };
       return n;
     };
-    parts.push(field('size', size), field('vx', num('vx')), field('vy', num('vy')),
+    parts.push(field('vx', num('vx')), field('vy', num('vy')),
       el('div', { className: 'hint', textContent: 'vx: sideways px/s, negative = left (wraps around the screen). vy: px/s on top of the scroll, positive = falls at you faster.' }));
   }
   const del = el('button', { textContent: 'Delete', style: 'margin-top:12px' }); del.onclick = deleteSelection;

@@ -19,9 +19,9 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt } from './difficulty.ts'
-import { ENDLESS, SHIP, WORLD } from '../../design/tuning.ts'
+import { ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
-import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings } from './level.ts'
+import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
 import levelJson from '../../design/level.json?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
@@ -30,6 +30,8 @@ import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
 import { CLIP_SIZE, fire, fullAmmo, updateAmmo, type Ammo } from './ammo.ts'
 import { explosionHaptic, FIRE_HAPTIC, RING_HAPTIC } from './haptics.ts'
+import { BULLSEYE_HAPTIC, TARGET_HIT_HAPTIC } from '../../design/haptics.ts'
+import { targetHitKind, type Target } from './targets.ts'
 import { particleAlpha, spawnExplosion, updateParticles, type Particle } from './particles.ts'
 import { DEFAULT_GRAVITY, onGravity } from '../input/tilt.ts'
 import { relativeTilt } from '../input/relativeTilt.ts'
@@ -92,6 +94,11 @@ function wrapAround(x: number, w: number): number {
   return wrap(x + w / 2, span) - w / 2
 }
 
+/** A target's box by its top-left corner (targets store their center). */
+function targetRect(t: Target): Rect {
+  return { x: t.x - TARGETS.size / 2, y: t.y - TARGETS.size / 2, w: TARGETS.size, h: TARGETS.size }
+}
+
 /** An asteroid's box by its top-left corner (asteroids store their center). */
 function asteroidRect(a: Asteroid): Rect {
   return { x: a.x - a.w / 2, y: a.y - a.h / 2, w: a.w, h: a.h }
@@ -101,6 +108,7 @@ function asteroidRect(a: Asteroid): Rect {
 export class PlayScene implements Scene {
   private stars: Star[] = []
   private asteroids: Asteroid[] = []
+  private targets: Target[] = []
   private bolts: Bolt[] = []
   private particles: Particle[] = []
   private rings: Ring[] = []
@@ -168,6 +176,7 @@ export class PlayScene implements Scene {
   /** Reset for a fresh run (called on restart). */
   restart() {
     this.asteroids = []
+    this.targets = []
     this.bolts = []
     this.particles = []
     this.rings = []
@@ -232,6 +241,7 @@ export class PlayScene implements Scene {
     for (const event of eventsReached(LEVEL, this.levelDistance, this.distanceTraveled)) {
       if (event.kind === 'section') this.settings = event.settings
       else if (event.thing.kind === 'ring') this.rings.push(newRing(event.x, -RING_RY))
+      else if (event.thing.kind === 'target') this.spawnTarget(event.x, event.thing)
       else this.spawnLevelAsteroid(event.x, event.thing)
     }
     this.levelDistance = this.distanceTraveled
@@ -266,23 +276,42 @@ export class PlayScene implements Scene {
       a.x = wrapAround(a.x + parallaxX + a.vx * dt, a.w)
     }
     this.asteroids = this.asteroids.filter((a) => a.y <= this.height + 60 && a.y >= -300)
+    for (const t of this.targets) {
+      t.y += (this.scrollSpeed + t.vy) * dt
+      t.x = wrapAround(t.x + parallaxX + t.vx * dt, TARGETS.size)
+    }
+    this.targets = this.targets.filter((t) => t.y <= this.height + TARGETS.size && t.y >= -300)
 
-    // Bolts that hit an asteroid destroy it (and are used up). This runs before the ship
-    // check, so shooting an asteroid in the nick of time saves you.
-    const { remaining, hitTargets } = resolveBoltHits(this.bolts, this.asteroids.map(asteroidRect), dt)
+    // Bolts that hit an asteroid or target destroy it (and are used up). This runs before the
+    // ship check, so shooting an asteroid in the nick of time saves you. Asteroids and targets
+    // are checked together so each bolt hits whichever it reaches first.
+    const rects = [...this.asteroids.map(asteroidRect), ...this.targets.map(targetRect)]
+    const { remaining, hitTargets } = resolveBoltHits(this.bolts, rects, dt)
     this.bolts = remaining
     if (hitTargets.size > 0) {
       let nearest = Infinity
-      for (const i of hitTargets) {
-        const a = this.asteroids[i]
-        const vx = -this.shipVelocityX * WORLD.parallax + a.vx
-        const vy = this.scrollSpeed + a.vy
-        this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, vy))
-        nearest = Math.min(nearest, Math.hypot(a.x - this.shipX, a.y - this.shipY))
+      let best: 'bullseye' | 'hit' | null = null // the biggest target hit this frame picks the haptic
+      for (const [i, bolt] of hitTargets) {
+        if (i < this.asteroids.length) {
+          const a = this.asteroids[i]
+          const vx = -this.shipVelocityX * WORLD.parallax + a.vx
+          const vy = this.scrollSpeed + a.vy
+          this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, vy))
+          nearest = Math.min(nearest, Math.hypot(a.x - this.shipX, a.y - this.shipY))
+        } else {
+          const t = this.targets[i - this.asteroids.length]
+          const kind = targetHitKind(bolt.x, t)
+          this.explodeTarget(t, kind)
+          if (best !== 'bullseye') best = kind
+        }
       }
+      const asteroidCount = this.asteroids.length // targets come after asteroids in `rects`
       this.asteroids = this.asteroids.filter((_, i) => !hitTargets.has(i))
-      // One haptic per frame, even if two asteroids blew up at once — sized to the nearest
-      this.haptic(explosionHaptic(nearest))
+      this.targets = this.targets.filter((_, i) => !hitTargets.has(asteroidCount + i))
+      // One haptic per frame: a bullseye beats a target hit beats an asteroid
+      if (best === 'bullseye') this.haptic(BULLSEYE_HAPTIC)
+      else if (best === 'hit') this.haptic(TARGET_HIT_HAPTIC)
+      else this.haptic(explosionHaptic(nearest))
     }
     this.particles = updateParticles(this.particles, dt, this.scrollSpeed)
 
@@ -313,6 +342,7 @@ export class PlayScene implements Scene {
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
     }
+    for (const t of this.targets) this.drawTarget(ctx, t)
     for (const p of this.particles) {
       drawRect(ctx, p.x, p.y, p.size, p.size, p.color, particleAlpha(p))
     }
@@ -430,6 +460,31 @@ export class PlayScene implements Scene {
       vx: randomInt(-ENDLESS.asteroidMaxDrift, ENDLESS.asteroidMaxDrift),
       vy: extraSpeed,
     })
+  }
+
+  /** A target placed by the level, entering at the top of the screen. */
+  private spawnTarget(x: number, thing: TargetThing) {
+    this.targets.push({ x, y: -TARGETS.size / 2, vx: thing.vx, vy: thing.vy })
+  }
+
+  /** A shot target bursts into debris; a bullseye bursts much bigger, with an orange core. */
+  private explodeTarget(t: Target, kind: 'bullseye' | 'hit') {
+    const vx = -this.shipVelocityX * WORLD.parallax + t.vx
+    const vy = this.scrollSpeed + t.vy
+    const s = TARGETS.size * (kind === 'bullseye' ? TARGETS.bullseyeExplosion : 1)
+    this.particles.push(...spawnExplosion(t.x, t.y, s, s, PALETTE.targetFace, vx, vy))
+    if (kind === 'bullseye') this.particles.push(...spawnExplosion(t.x, t.y, s, s, PALETTE.bullseye, vx, vy))
+  }
+
+  /** A target: light and dark square rings, with the bullseye in the middle. */
+  private drawTarget(ctx: CanvasRenderingContext2D, t: Target) {
+    const size = TARGETS.size
+    const band = (size - TARGETS.bullseyeSize) / 6 // three rings on each side of the bullseye
+    drawRect(ctx, t.x, t.y, size, size, PALETTE.targetRing) // outline
+    drawRect(ctx, t.x, t.y, size - 2, size - 2, PALETTE.targetFace)
+    drawRect(ctx, t.x, t.y, size - band * 2, size - band * 2, PALETTE.targetRing)
+    drawRect(ctx, t.x, t.y, size - band * 4, size - band * 4, PALETTE.targetFace)
+    drawRect(ctx, t.x, t.y, TARGETS.bullseyeSize, TARGETS.bullseyeSize, PALETTE.bullseye)
   }
 
   /** An asteroid placed by the level map, entering at the top of the screen. */

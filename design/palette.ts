@@ -44,6 +44,11 @@ export const PALETTE = {
   // == Pickups ==
   ring: '#4fd8ff', // Rings to fly through
 
+  // == Targets ==
+  targetFace: '#d6dde6', // Light rings of a target
+  targetRing: '#2f3f52', // Dark rings of a target
+  bullseye: '#ff6a2a', // The bullseye
+
   // == Fire ==
   fireWhite: '#ffffff', // Explosion core, engine
   fireYellow: '#ffcf4a', // Explosion middle

@@ -29,7 +29,14 @@ export interface RingThing {
   kind: 'ring'
 }
 
-export type Thing = AsteroidThing | RingThing
+export interface TargetThing {
+  kind: 'target'
+  /** Same as an asteroid's: sideways speed, and speed relative to the scrolling world, px/s. */
+  vx: number
+  vy: number
+}
+
+export type Thing = AsteroidThing | RingThing | TargetThing
 
 // ---- Sections and the timeline --------------------------------------------------------
 

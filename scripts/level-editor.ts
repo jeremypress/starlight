@@ -24,8 +24,8 @@ async function readBody(req: IncomingMessage): Promise<string> {
 async function gameInfo() {
   const bust = `?t=${Date.now()}`
   const { PALETTE } = await import(path.join(ROOT, 'design', 'palette.ts') + bust)
-  const { ASTEROID_SIZES, RINGS, SHIP } = await import(path.join(ROOT, 'design', 'tuning.ts') + bust)
-  return { palette: PALETTE, asteroidSizes: ASTEROID_SIZES, ring: RINGS, shipStartFromBottom: SHIP.startFromBottom }
+  const { ASTEROID_SIZES, RINGS, SHIP, TARGETS } = await import(path.join(ROOT, 'design', 'tuning.ts') + bust)
+  return { palette: PALETTE, asteroidSizes: ASTEROID_SIZES, ring: RINGS, target: TARGETS, shipStartFromBottom: SHIP.startFromBottom }
 }
 
 /** One thing per line keeps the file short and its git diffs readable. */
