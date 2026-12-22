@@ -20,11 +20,34 @@ export function spawnIntervalMs(distanceTraveled: number): number {
 /**
  * Generates a random asteroid size (width, height) in pixels.
  * Pixel-art style: blocky rectangles with integer sizes.
+ * Used as a fallback when sprite textures are missing.
  */
 export function randomAsteroidSize(): { w: number; h: number } {
   const w = 20 + Math.floor(Math.random() * 40) // 20–59
   const h = 16 + Math.floor(Math.random() * 30) // 16–45
   return { w, h }
+}
+
+export const ASTEROID_SPRITE_KEYS = ['asteroid-a', 'asteroid-b', 'asteroid-c'] as const
+export type AsteroidSpriteKey = (typeof ASTEROID_SPRITE_KEYS)[number]
+
+/** Picks one of the available asteroid sprite keys at random. */
+export function pickAsteroidKey(
+  available: readonly string[] = ASTEROID_SPRITE_KEYS,
+  rand = Math.random,
+): string {
+  if (available.length === 0) {
+    return ASTEROID_SPRITE_KEYS[0]
+  }
+  return available[Math.floor(rand() * available.length)]
+}
+
+/**
+ * Scale for a 32×32 sprite so on-screen size stays in the old ~20–60px range.
+ */
+export function randomAsteroidScale(rand = Math.random): number {
+  const scales = [0.75, 1, 1.25, 1.5, 2]
+  return scales[Math.floor(rand() * scales.length)]
 }
 
 /**

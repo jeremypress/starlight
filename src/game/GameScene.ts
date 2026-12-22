@@ -1,7 +1,16 @@
 import Phaser from 'phaser'
-import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
+import {
+  spawnIntervalMs,
+  randomAsteroidSize,
+  spawnXNearPlayer,
+  ASTEROID_SPRITE_KEYS,
+  pickAsteroidKey,
+  randomAsteroidScale,
+} from './asteroids.ts'
 import { difficultyAt } from './difficulty.ts'
 import { triangleRectOverlap } from './collision.ts'
+
+type Asteroid = Phaser.GameObjects.Sprite | Phaser.GameObjects.Rectangle
 
 export class GameScene extends Phaser.Scene {
   private ship!: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Sprite
@@ -14,7 +23,7 @@ export class GameScene extends Phaser.Scene {
   private speedLabel!: Phaser.GameObjects.Text
 
   // Asteroids
-  private asteroids: Phaser.GameObjects.Rectangle[] = []
+  private asteroids: Asteroid[] = []
   private distanceTraveled = 0
   private timeSinceLastSpawn = 0
   private dead = false
@@ -35,6 +44,9 @@ export class GameScene extends Phaser.Scene {
     // Load sprite assets — drop .png files into public/sprites/
     // The ship sprite should be named "ship.png" (recommended: 32×32 pixels)
     this.load.image('ship', 'sprites/ship.png')
+    for (const key of ASTEROID_SPRITE_KEYS) {
+      this.load.image(key, `sprites/${key}.png`)
+    }
     // Silence errors for missing sprites so the game still works without them
     this.load.on('loaderror', () => { /* sprite not yet added, use fallback */ })
   }
@@ -252,15 +264,26 @@ export class GameScene extends Phaser.Scene {
 
   private spawnAsteroid() {
     const x = spawnXNearPlayer(this.ship.x)
-    const { w, h } = randomAsteroidSize()
-    // Grey color with slight variation
-    const grey = Phaser.Math.Between(0x55, 0x99)
-    const color = (grey << 16) | (grey << 8) | grey
+    const available = ASTEROID_SPRITE_KEYS.filter((key) => this.textures.exists(key))
 
-    const asteroid = this.add.rectangle(x, -h, w, h, color)
+    let asteroid: Asteroid
+    if (available.length > 0) {
+      const key = pickAsteroidKey(available)
+      const scale = randomAsteroidScale()
+      const size = 32 * scale
+      asteroid = this.add.sprite(x, -size / 2, key)
+      asteroid.setScale(scale)
+    } else {
+      const { w, h } = randomAsteroidSize()
+      const grey = Phaser.Math.Between(0x55, 0x99)
+      const color = (grey << 16) | (grey << 8) | grey
+      asteroid = this.add.rectangle(x, -h, w, h, color)
+    }
+
     this.physics.add.existing(asteroid)
     const ab = asteroid.body as Phaser.Physics.Arcade.Body
     ab.setImmovable(true)
+    ab.setSize(asteroid.displayWidth, asteroid.displayHeight, true)
 
     // Each asteroid gets a small random horizontal drift for ambient floating
     asteroid.setData('driftX', Phaser.Math.Between(-30, 30))
