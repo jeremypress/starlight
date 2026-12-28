@@ -42,6 +42,7 @@ Each step ends with something to try on the phone.
        fly into to collect; ore stash on the HUD.
 5. [ ] **Enemy bullets + turrets:** turrets sit in the level and fire at the ship; enemy
        bullets hit the shield. Turrets can be shot.
+       *Open:* do turrets fire straight down or aim at the ship? One bolt to kill, or several?
 6. [ ] **Cruiser chase:** the cruiser follows from behind and fires; staying far enough
        ahead keeps you out of reach until it falls back.
 7. [ ] **Enemy ships:** fly in, move in patterns, shoot, and can be shot down.
