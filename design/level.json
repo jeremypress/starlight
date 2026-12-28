@@ -52,6 +52,18 @@
         { "kind": "target", "x": 324, "y": 600, "vx": -60, "vy": 0 },
         { "kind": "target", "x": 300, "y": 912, "vx": -100, "vy": 0 }
       ]
+    },
+    {
+      "name": "the run",
+      "height": 744,
+      "speed": 120,
+      "ease": 1,
+      "guns": true,
+      "randomAsteroids": false,
+      "things": [
+        { "kind": "asteroid", "x": 228, "y": 312, "size": "medium", "vx": 0, "vy": 0, "ore": true },
+        { "kind": "asteroid", "x": 84, "y": 504, "size": "medium", "vx": 0, "vy": 0, "ore": true }
+      ]
     }
   ]
 }

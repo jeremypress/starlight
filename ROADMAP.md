@@ -38,7 +38,7 @@ Each step ends with something to try on the phone.
        haptic; restored at a checkpoint restart.
 3. [ ] **Expand the tutorial:** longer, richer Flying Lesson, Asteroid Maze and Gun Range
        (level editing in `pnpm levels`).
-4. [ ] **Ore:** an "ore" option on asteroids in the editor; shooting one releases ore you
+4. [x] **Ore:** an "ore" option on asteroids in the editor; shooting one releases ore you
        fly into to collect; ore stash on the HUD.
 5. [ ] **Enemy bullets + turrets:** turrets sit in the level and fire at the ship; enemy
        bullets hit the shield. Turrets can be shot.
