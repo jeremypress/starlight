@@ -104,6 +104,23 @@ export const ASTEROID_SIZES = {
   big: { w: 58, h: 44 },
 }
 
+/**
+ * Ore: some asteroids (ticked "ore" in the level editor) carry it. Shoot one and it bursts into
+ * ore chunks; fly into them to add them to your stash (counted on the HUD, top left).
+ */
+export const ORE = {
+  /** Chunks an ore asteroid bursts into, by its size. */
+  chunksPerAsteroid: { small: 1, medium: 2, big: 3 },
+  /** How fast chunks fly apart when the asteroid bursts… */
+  scatterSpeed: 70,
+  /** …and how quickly that slows (per second) until they just drift with the world. */
+  scatterDrag: 2.5,
+  /** Size of the ore flecks that mark an ore asteroid, px. */
+  fleckSize: 4,
+  /** Fly within this distance of a chunk (ship's center to chunk's center) to collect it, px. */
+  pickupRadius: 22,
+}
+
 /** Targets to shoot. Hitting the bullseye (a bolt passing through its middle) gets a bigger explosion. */
 export const TARGETS = {
   /** Diameter of a target, px. */

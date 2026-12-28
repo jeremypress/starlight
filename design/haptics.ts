@@ -18,6 +18,9 @@ export const SHIELD_POP_HAPTIC: HapticPattern = [
   { time: 0.01, intensity: 0.8, sharpness: 0.9, duration: 0.25, fadeOut: true },
 ]
 
+/** Collecting an ore chunk: one tiny bright tick, like picking up a coin. */
+export const ORE_HAPTIC: HapticPattern = [{ time: 0, intensity: 0.5, sharpness: 1 }]
+
 /** Flying through a ring: two quick bright taps, a little "ding-ding" reward. */
 export const RING_HAPTIC: HapticPattern = [
   { time: 0, intensity: 0.6, sharpness: 0.9 },

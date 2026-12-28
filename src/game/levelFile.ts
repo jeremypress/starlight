@@ -15,6 +15,7 @@
  *         "things": [
  *           { "kind": "ring", "x": 180, "y": 192 },
  *           { "kind": "asteroid", "size": "big", "x": 60, "y": 48, "vx": -40, "vy": 0 },
+ *           { "kind": "asteroid", "size": "small", "x": 120, "y": 96, "vx": 0, "vy": 0, "ore": true },
  *           { "kind": "target", "x": 180, "y": 300, "vx": 0, "vy": 0 }
  *         ]
  *       }
@@ -33,6 +34,8 @@ export interface LevelFileThing {
   size?: AsteroidSize
   vx?: number
   vy?: number
+  /** Asteroids only: carries ore. */
+  ore?: boolean
 }
 
 export interface LevelFileSection {
@@ -80,6 +83,7 @@ export function checkLevelFile(data: unknown): LevelFile {
       }
       if (t.vx !== undefined && !isNum(t.vx)) fail(`${what}: vx must be a number`)
       if (t.vy !== undefined && !isNum(t.vy)) fail(`${what}: vy must be a number`)
+      if (t.ore !== undefined && typeof t.ore !== 'boolean') fail(`${what}: ore must be true or false`)
     })
   })
   return file
@@ -88,7 +92,7 @@ export function checkLevelFile(data: unknown): LevelFile {
 function thingFor(t: LevelFileThing): Thing {
   if (t.kind === 'ring') return { kind: 'ring' }
   if (t.kind === 'target') return { kind: 'target', vx: t.vx ?? 0, vy: t.vy ?? 0 }
-  return { kind: 'asteroid', size: t.size!, vx: t.vx ?? 0, vy: t.vy ?? 0 }
+  return { kind: 'asteroid', size: t.size!, vx: t.vx ?? 0, vy: t.vy ?? 0, ore: t.ore === true }
 }
 
 /** Turn a level file into the distance-keyed timeline the game plays. */

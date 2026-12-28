@@ -23,6 +23,8 @@ export interface AsteroidThing {
   vx: number
   /** Speed relative to the scrolling world, px/s. Positive falls toward you faster than the scroll; negative lags behind it. */
   vy: number
+  /** Carries ore: shooting it releases ore chunks to collect. */
+  ore: boolean
 }
 
 export interface RingThing {

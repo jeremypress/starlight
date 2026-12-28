@@ -5,7 +5,7 @@
 import type { HapticPattern } from '../engine/index.ts'
 import { EXPLOSION_HAPTIC as E } from '../../design/haptics.ts'
 
-export { FIRE_HAPTIC, RING_HAPTIC, SHIELD_POP_HAPTIC } from '../../design/haptics.ts'
+export { FIRE_HAPTIC, ORE_HAPTIC, RING_HAPTIC, SHIELD_POP_HAPTIC } from '../../design/haptics.ts'
 
 /** 1 for explosions right by the ship, down to `farStrength` for far ones. */
 export function explosionCloseness(distance: number): number {

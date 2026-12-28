@@ -6,6 +6,7 @@ import {
   drawEllipseOutline,
   drawImage,
   drawLine,
+  drawPixelDigits,
   drawPixelMap,
   drawRect,
   drawRectOutline,
@@ -22,7 +23,7 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt } from './difficulty.ts'
-import { DEBUG, ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
+import { DEBUG, ENDLESS, ORE, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
 import { ASTEROID_SIZES, checkpointAt, DEFAULT_SETTINGS, eventsReached, playFromSection, type AsteroidThing, type SectionEvent, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
@@ -32,7 +33,8 @@ import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
 import { CLIP_SIZE, fire, fullAmmo, updateAmmo, type Ammo } from './ammo.ts'
-import { explosionHaptic, FIRE_HAPTIC, RING_HAPTIC, SHIELD_POP_HAPTIC } from './haptics.ts'
+import { explosionHaptic, FIRE_HAPTIC, ORE_HAPTIC, RING_HAPTIC, SHIELD_POP_HAPTIC } from './haptics.ts'
+import { collectOre, oreChunksFor, oreFlecks, spawnOreChunks, updateOreChunks, type OreChunk } from './ore.ts'
 import { fullShield, hitShip, shipVisible, updateShield, type Shield } from './shield.ts'
 import { BULLSEYE_HAPTIC, TARGET_HIT_HAPTIC } from '../../design/haptics.ts'
 import { targetHitKind, type Target } from './targets.ts'
@@ -96,6 +98,10 @@ const SHIELD_ICON: PixelMap = [
 ]
 const SHIELD_ICON_OUTLINE = pixelMapOutline(SHIELD_ICON)
 
+/** An ore nugget: how ore chunks look, and the stash icon on the HUD. */
+const ORE_NUGGET: PixelMap = ['..XXX..', '.XXXXX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..']
+const STASH_GAP = 6 // gap between the ammo row and the stash row, top left
+
 interface Star {
   x: number
   y: number
@@ -113,6 +119,10 @@ interface Asteroid {
   /** Velocity relative to the scrolling world, px/s. */
   vx: number
   vy: number
+  /** Ore chunks it bursts into when destroyed (0 = an ordinary rock). */
+  ore: number
+  /** Where its ore flecks are drawn, as offsets from its center. */
+  flecks: { dx: number; dy: number }[]
 }
 
 /** The first section's settings: in effect from the moment a run starts. */
@@ -152,6 +162,11 @@ export class PlayScene implements Scene {
   private bolts: Bolt[] = []
   private particles: Particle[] = []
   private rings: Ring[] = []
+  private oreChunks: OreChunk[] = []
+  /** Ore collected so far. */
+  private stash = 0
+  /** The stash as it was when the ship crossed each checkpoint (by distance), so Retry restores it. */
+  private stashAtCheckpoint = new Map<number, number>()
   /**
    * Settings of the section the *ship* is in (speed, guns). A section starts for the ship when
    * its bottom edge scrolls down to the ship, not when it first appears at the top of the screen.
@@ -246,6 +261,10 @@ export class PlayScene implements Scene {
     this.bolts = []
     this.particles = []
     this.rings = []
+    this.oreChunks = []
+    if (!at || at.at === 0) this.stashAtCheckpoint.clear() // starting over: nothing collected yet
+    this.stash = at ? (this.stashAtCheckpoint.get(at.at) ?? 0) : 0
+    this.stashAtCheckpoint.set(at?.at ?? 0, this.stash)
     this.settings = settings
     this.spawnSettings = settings
     this.shipLevelDistance = distance // the section's own start event is already applied
@@ -325,6 +344,7 @@ export class PlayScene implements Scene {
     const shipDistance = this.shipDistance()
     for (const event of eventsReached(LEVEL, this.shipLevelDistance, shipDistance)) {
       if (event.kind !== 'section') continue
+      if (event.checkpoint) this.stashAtCheckpoint.set(event.at, this.stash)
       this.settings = event.settings
       this.easeFrom = this.scrollSpeed // start easing toward the new section's speed
       this.easeTime = 0
@@ -383,6 +403,7 @@ export class PlayScene implements Scene {
           const vx = -this.shipVelocityX * WORLD.parallax + a.vx
           const vy = this.scrollSpeed + a.vy
           this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, vy))
+          if (a.ore > 0) this.oreChunks.push(...spawnOreChunks(a.x, a.y, a.ore))
           nearest = Math.min(nearest, Math.hypot(a.x - this.shipX, a.y - this.shipY))
         } else {
           const t = this.targets[i - this.asteroids.length]
@@ -400,6 +421,15 @@ export class PlayScene implements Scene {
       else this.haptic(explosionHaptic(nearest))
     }
     this.particles = updateParticles(this.particles, dt, this.scrollSpeed)
+
+    // Ore chunks drift with the world; flying into one adds it to the stash
+    this.oreChunks = updateOreChunks(this.oreChunks, dt, this.scrollSpeed, parallaxX, this.height)
+    const { remaining: oreLeft, collected } = collectOre(this.oreChunks, this.shipX, this.shipY)
+    this.oreChunks = oreLeft
+    if (collected > 0) {
+      this.stash += collected
+      this.haptic(ORE_HAPTIC)
+    }
 
     // Rings scroll down with the world and are judged as they pass the ship
     for (const ring of this.rings) {
@@ -431,6 +461,7 @@ export class PlayScene implements Scene {
   private popShield(a: Asteroid) {
     const vx = -this.shipVelocityX * WORLD.parallax + a.vx
     this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, this.scrollSpeed + a.vy))
+    if (a.ore > 0) this.oreChunks.push(...spawnOreChunks(a.x, a.y, a.ore))
     this.haptic(SHIELD_POP_HAPTIC)
   }
 
@@ -442,7 +473,9 @@ export class PlayScene implements Scene {
     this.drawRings(ctx, 'back') // far half behind the ship...
     for (const a of this.asteroids) {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
+      for (const f of a.flecks) drawRect(ctx, a.x + f.dx, a.y + f.dy, ORE.fleckSize, ORE.fleckSize, PALETTE.ore)
     }
+    for (const c of this.oreChunks) drawPixelMap(ctx, c.x, c.y, ORE_NUGGET, PALETTE.ore)
     for (const t of this.targets) this.drawTarget(ctx, t)
     for (const p of this.particles) {
       drawRect(ctx, p.x, p.y, p.size, p.size, p.color, particleAlpha(p))
@@ -495,6 +528,16 @@ export class PlayScene implements Scene {
     this.drawTiltPad(ctx)
     this.drawShieldIcon(ctx)
     if (this.gunsOn()) this.drawAmmo(ctx)
+    if (this.stash > 0) this.drawStash(ctx)
+  }
+
+  /** Ore stash: a nugget and the count, top left under the ammo. Hidden until you collect some. */
+  private drawStash(ctx: CanvasRenderingContext2D) {
+    const left = this.safeArea.left + AMMO_MARGIN
+    const top = this.safeArea.top + AMMO_MARGIN + AMMO_DOT_RADIUS * 2 + 1 + STASH_GAP
+    const nuggetW = ORE_NUGGET[0].length
+    drawPixelMap(ctx, left + nuggetW / 2, top + ORE_NUGGET.length / 2, ORE_NUGGET, PALETTE.ore)
+    drawPixelDigits(ctx, String(this.stash), left + nuggetW + 3, top, PALETTE.ui)
   }
 
   /** Shield: a crest under the tilt pad, filled while the shield is up, a dim outline once it's gone. */
@@ -597,6 +640,8 @@ export class PlayScene implements Scene {
       color: randomRockColor(),
       vx: randomInt(-ENDLESS.asteroidMaxDrift, ENDLESS.asteroidMaxDrift),
       vy: extraSpeed,
+      ore: 0,
+      flecks: [],
     })
   }
 
@@ -628,7 +673,9 @@ export class PlayScene implements Scene {
   /** An asteroid placed by the level map, entering at the top of the screen. */
   private spawnLevelAsteroid(x: number, thing: AsteroidThing) {
     const { w, h } = ASTEROID_SIZES[thing.size]
-    this.asteroids.push({ x, y: -h / 2, w, h, color: randomRockColor(), vx: thing.vx, vy: thing.vy })
+    const ore = thing.ore ? oreChunksFor(thing.size) : 0
+    const flecks = ore > 0 ? oreFlecks(w, h, ore + 1) : []
+    this.asteroids.push({ x, y: -h / 2, w, h, color: randomRockColor(), vx: thing.vx, vy: thing.vy, ore, flecks })
   }
 
   private die() {

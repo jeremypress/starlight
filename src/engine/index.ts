@@ -2,6 +2,7 @@
 export { Game, type GameOptions, type WorkTiming } from './Game.ts'
 export type { SafeArea, Scene } from './Scene.ts'
 export { loadImage } from './assets.ts'
+export { drawPixelDigits, pixelDigitsWidth, PIXEL_DIGIT_HEIGHT } from './pixelFont.ts'
 export { drawCircle, drawCircleOutline, drawEllipseOutline, drawImage, drawLine, drawPixelMap, drawRect, drawRectOutline, drawText, pixelMapOutline, type PixelMap, type TextStyle } from './draw.ts'
 export { clamp, degToRad, randomFloat, randomInt, wrap } from './math.ts'
 export { FrameStats, type FrameSample, type FrameSummary } from './frameStats.ts'
