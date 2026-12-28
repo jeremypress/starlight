@@ -294,6 +294,8 @@ function render() {
     ctx.fillRect(left - 12, Math.round(top) - 1, right - left + 24, 2);
     ctx.fillStyle = '#c8d2dc';
     ctx.fillText(`${s.name}`, left + 6, sy(st[i]) - 6);
+    // Checkpoint flag after the name: dying after this line restarts here
+    if (isCheckpoint(s, i)) { ctx.fillStyle = '#6bff9a'; ctx.fillText('⚑ checkpoint', left + 12 + ctx.measureText(s.name).width, sy(st[i]) - 6); }
     ctx.fillStyle = '#7c8796';
     ctx.fillText(`${s.speed} px/s${i > 0 ? ` (ease ${s.ease ?? 0.75}s)` : ''} · guns ${s.guns ? 'on' : 'off'}${s.randomAsteroids ? ' · random asteroids' : ''}`, left + 6, sy(st[i]) - 20);
     // Where speed and guns change, as the blue line the game shows
@@ -527,6 +529,9 @@ window.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = 
 
 // ---- Side panels ----------------------------------------------------------------------------
 function el(tag, props = {}, ...children) { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; }
+/** A phase starts at this section: dying after it restarts here. The first section always is one. */
+function isCheckpoint(s, i) { return i === 0 || s.checkpoint === true; }
+
 function field(label, input) { return el('label', { className: 'field' }, el('span', { textContent: label }), input); }
 
 function refreshUi() {
@@ -545,6 +550,8 @@ function renderSections() {
     guns.onchange = () => change(() => (s.guns = guns.checked));
     const rand = el('input', { type: 'checkbox', checked: s.randomAsteroids });
     rand.onchange = () => change(() => (s.randomAsteroids = rand.checked));
+    const cp = el('input', { type: 'checkbox', checked: isCheckpoint(s, i), disabled: i === 0 });
+    cp.onchange = () => change(() => (s.checkpoint = cp.checked));
     const later = el('button', { textContent: '↑', title: 'Play later', disabled: i === sections.length - 1 });
     later.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i, 2, sections[i + 1], s)); };
     const earlier = el('button', { textContent: '↓', title: 'Play earlier', disabled: i === 0 });
@@ -564,6 +571,7 @@ function renderSections() {
       el('div', { className: 'row' }, el('span', { textContent: 'speed' }), speed, el('span', { className: 'btns' }, later, earlier, del)),
       el('div', { className: 'row' }, el('span', { textContent: 'ease', title: 'Seconds to ease into this speed after crossing the blue line' }), ease, el('span', { textContent: 's', style: 'color:var(--dim)' })),
       el('div', { className: 'row' }, el('label', { className: 'toggle' }, guns, 'guns'), el('label', { className: 'toggle' }, rand, 'random asteroids')),
+      el('div', { className: 'row' }, el('label', { className: 'toggle', title: i === 0 ? 'The first section is always a checkpoint' : 'A phase starts here: dying after the ship crosses this section\'s start restarts here' }, cp, 'checkpoint')),
       el('div', { className: 'meta', textContent: `${s.height} px · ${secs} s · ${s.things.length} thing${s.things.length === 1 ? "" : "s"}` }));
     card.onclick = (e) => { if (e.target === card || e.target.className === 'meta') { view.camDist = st[i] - 30 / view.z; render(); } };
     for (const n of card.querySelectorAll('input')) n.onclick = (e) => e.stopPropagation();

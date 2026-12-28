@@ -58,7 +58,16 @@ export type LevelEvent =
   /** Place `thing` at the top of the screen, centered at horizontal position `x`. */
   | { at: number; kind: 'spawn'; x: number; thing: Thing }
   /** A section starts: switch to its settings. */
-  | { at: number; kind: 'section'; name: string; settings: SectionSettings }
+  | SectionEvent
+
+export interface SectionEvent {
+  at: number
+  kind: 'section'
+  name: string
+  settings: SectionSettings
+  /** A phase starts here: dying after the ship crosses this section's start restarts here. */
+  checkpoint: boolean
+}
 
 /** Where a section is in the level. */
 export interface LevelSection {
@@ -83,4 +92,19 @@ export interface Level {
  */
 export function eventsReached(level: Level, from: number, to: number): LevelEvent[] {
   return level.events.filter((e) => e.at > from && e.at <= to)
+}
+
+/**
+ * The checkpoint to restart from when the ship dies `shipDistance` px into the level: the last
+ * checkpoint section whose start the ship has crossed. Before the level starts (the ship begins
+ * below the first section's start line) that's the first section, which is always a checkpoint.
+ */
+export function checkpointAt(level: Level, shipDistance: number): SectionEvent | undefined {
+  let found: SectionEvent | undefined
+  for (const e of level.events) {
+    if (e.kind !== 'section' || !e.checkpoint) continue
+    if (found && e.at > shipDistance) break
+    found = e
+  }
+  return found
 }

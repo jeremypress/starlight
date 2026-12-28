@@ -4,7 +4,7 @@ import { nativeLog } from './native/bridge.ts'
 import { nativeTicker } from './native/ticker.ts'
 import { nativeTapSource, setTouchCapture } from './native/taps.ts'
 import { nativeHaptics } from './native/haptics.ts'
-import { PlayScene } from './game/PlayScene.ts'
+import { PlayScene, type RestartPoint } from './game/PlayScene.ts'
 import { PALETTE } from '../design/palette.ts'
 import { DEFAULT_GRAVITY, isNativeApp, onGravity, requestTiltPermission } from './input/tilt.ts'
 import type { Vec3 } from './input/gravityToTilt.ts'
@@ -20,6 +20,8 @@ export default function App() {
   const pauseButtonRef = useRef<HTMLButtonElement>(null)
   const [phase, setPhase] = useState<Phase>('permission')
   const [score, setScore] = useState(0)
+  /** The checkpoint section Retry restarts at, and whether that's just the start of the level. */
+  const [checkpoint, setCheckpoint] = useState({ name: '', isLevelStart: true })
   const currentGravityRef = useRef<Vec3 | null>(null)
   const referenceRef = useRef<Vec3>(DEFAULT_GRAVITY)
 
@@ -64,8 +66,9 @@ export default function App() {
 
     const scene = new PlayScene(
       referenceRef.current,
-      (distance) => {
+      (distance, checkpoint) => {
         setScore(distance)
+        setCheckpoint(checkpoint)
         setPhase('dead')
       },
       isNativeApp ? nativeHaptics : undefined, // no haptics API in iPhone Safari
@@ -114,8 +117,8 @@ export default function App() {
     startCalibration()
   }
 
-  const handleRestart = () => {
-    sceneRef.current?.restart()
+  const handleRestart = (from: RestartPoint) => {
+    sceneRef.current?.restart(from)
     startCalibration()
   }
 
@@ -247,7 +250,7 @@ export default function App() {
           <p style={{ fontSize: '2rem', marginBottom: '0.5rem', color: '#ff4444' }}>GAME OVER</p>
           <p style={{ fontSize: '1.2rem', marginBottom: '2rem', opacity: 0.8 }}>{score}m</p>
           <button
-            onClick={handleRestart}
+            onClick={() => handleRestart('checkpoint')}
             style={{
               padding: '12px 32px',
               background: 'transparent',
@@ -258,8 +261,29 @@ export default function App() {
               cursor: 'pointer',
             }}
           >
-            RESTART
+            RETRY
           </button>
+          {checkpoint.name && (
+            <p style={{ fontSize: '0.9rem', marginTop: '0.6rem', opacity: 0.6 }}>from {checkpoint.name}</p>
+          )}
+          {/* Back to the very beginning — only worth offering once a checkpoint is past it */}
+          {!checkpoint.isLevelStart && (
+            <button
+              onClick={() => handleRestart('start')}
+              style={{
+                marginTop: '2rem',
+                padding: '8px 20px',
+                background: 'transparent',
+                border: '1px solid #888',
+                color: '#aaa',
+                fontSize: '0.9rem',
+                fontFamily: 'monospace',
+                cursor: 'pointer',
+              }}
+            >
+              START OVER
+            </button>
+          )}
         </div>
       )}
 

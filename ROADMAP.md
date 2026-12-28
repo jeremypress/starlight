@@ -23,9 +23,10 @@ story and music.
 
 - **Shield:** the ship has one shield. The first hit (asteroid, bullet, enemy) pops it;
   the next hit kills you.
-- **Checkpoints are per phase:** die in the Asteroid Maze and you restart at the Asteroid
-  Maze; die anywhere in the run and you restart at the beginning of the run.
-- **Open:** what happens after the blockade (a win screen? into endless mode?).
+- **Checkpoints are per phase:** each tutorial section is its own phase, and the whole run
+  (ore field, cruiser chase and blockade) is one phase. Die in the Asteroid Maze and you
+  restart at the Asteroid Maze; die anywhere in the run and you restart at the ore field.
+- **Ending:** clearing the blockade shows a "You made it" screen with a Restart option.
 
 ## Build order
 
@@ -47,5 +48,5 @@ Each step ends with something to try on the phone.
 8. [ ] **Obstacles:** solid blocks/walls you can't shoot, to shape the blockade.
 9. [ ] **Lay out the run:** ore field → cruiser chase → blockade, with a checkpoint at the
        start of the run.
-10. [ ] **Ending:** whatever comes after the blockade.
+10. [ ] **Ending:** "You made it" screen after the blockade, with Restart.
 11. [ ] **Play it end to end and tune** speeds, spacing and difficulty.

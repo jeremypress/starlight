@@ -21,7 +21,7 @@ import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroi
 import { difficultyAt } from './difficulty.ts'
 import { DEBUG, ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
-import { ASTEROID_SIZES, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionSettings, type TargetThing } from './level.ts'
+import { ASTEROID_SIZES, checkpointAt, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionEvent, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
 import levelJson from '../../design/level.json?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
@@ -89,6 +89,9 @@ function levelStartSettings(): SectionSettings {
   return first?.kind === 'section' ? first.settings : DEFAULT_SETTINGS
 }
 
+/** Where to restart after dying: a checkpoint section, or the very start of the level. */
+export type RestartPoint = 'checkpoint' | 'start'
+
 function randomRockColor(): string {
   return randomInt(0, 1) === 0 ? PALETTE.rockMid : PALETTE.rockLight
 }
@@ -149,6 +152,8 @@ export class PlayScene implements Scene {
   private distanceTraveled = 0
   private timeSinceLastSpawn = 0 // ms
   private dead = false
+  /** The checkpoint section the ship died after (set on death; Retry restarts there). */
+  private checkpoint: SectionEvent | undefined
   /** Canvas height in game pixels — 640 or taller, depending on the phone's shape. */
   private height = 640
   private safeArea: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -159,7 +164,7 @@ export class PlayScene implements Scene {
   /** `reference` is the gravity reading captured at calibration — the "neutral" pose. */
   constructor(
     private reference: Vec3,
-    private onGameOver?: (distance: number) => void,
+    private onGameOver?: (distance: number, checkpoint: { name: string; isLevelStart: boolean }) => void,
     private haptic: Haptics = noHaptics,
   ) {
     for (let i = 0; i < 60; i++) {
@@ -188,22 +193,30 @@ export class PlayScene implements Scene {
     this.reference = reference
   }
 
-  /** Reset for a fresh run (called on restart). */
-  restart() {
+  /**
+   * Reset for a fresh run: from the very start of the level, or from the checkpoint section the
+   * ship last crossed before dying. Starting at a checkpoint works just like starting the level:
+   * the section's start line is at the top of an empty screen, its speed and guns are already in
+   * effect, and its things scroll in from the top.
+   */
+  restart(from: RestartPoint = 'start') {
+    const at = from === 'checkpoint' && this.checkpoint ? this.checkpoint : undefined
+    const settings = at?.settings ?? levelStartSettings()
+    const distance = at?.at ?? 0
     this.asteroids = []
     this.targets = []
     this.bolts = []
     this.particles = []
     this.rings = []
-    this.settings = levelStartSettings()
-    this.spawnSettings = levelStartSettings()
-    this.shipLevelDistance = 0
-    this.levelDistance = -1
+    this.settings = settings
+    this.spawnSettings = settings
+    this.shipLevelDistance = distance // the section's own start event is already applied
+    this.levelDistance = distance - 1 // so events right at the section's start still fire
     this.endlessTime = 0
     this.ammo = fullAmmo()
-    this.distanceTraveled = 0
+    this.distanceTraveled = distance
     this.timeSinceLastSpawn = 0
-    this.scrollSpeed = levelStartSettings().speed
+    this.scrollSpeed = settings.speed
     this.easeFrom = this.scrollSpeed
     this.easeTime = 0
     this.shipX = SHIP_START_X
@@ -555,6 +568,8 @@ export class PlayScene implements Scene {
   private die() {
     this.dead = true
     this.shipVelocityX = 0
-    this.onGameOver?.(Math.floor(this.distanceTraveled / 100)) // score in "meters"
+    this.checkpoint = checkpointAt(LEVEL, this.shipDistance())
+    const isLevelStart = !this.checkpoint || this.checkpoint.at === 0
+    this.onGameOver?.(Math.floor(this.distanceTraveled / 100), { name: this.checkpoint?.name ?? '', isLevelStart }) // score in "meters"
   }
 }

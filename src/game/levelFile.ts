@@ -11,6 +11,7 @@
  *         "height": 912,                   // length of the section, px of scrolling
  *         "speed": 80, "guns": false, "randomAsteroids": false,
  *         "ease": 0.75,                    // optional: seconds to ease into this speed once the ship crosses the section's start
+ *         "checkpoint": true,              // optional: a phase starts here; dying after the ship crosses it restarts here
  *         "things": [
  *           { "kind": "ring", "x": 180, "y": 192 },
  *           { "kind": "asteroid", "size": "big", "x": 60, "y": 48, "vx": -40, "vy": 0 },
@@ -40,6 +41,8 @@ export interface LevelFileSection {
   speed: number
   /** Seconds to ease into this section's speed after the ship crosses its start. Default 0.75. */
   ease?: number
+  /** A phase starts here: dying after the ship crosses this section's start restarts here. The first section always is one. */
+  checkpoint?: boolean
   guns: boolean
   randomAsteroids: boolean
   things: LevelFileThing[]
@@ -64,6 +67,7 @@ export function checkLevelFile(data: unknown): LevelFile {
     if (!isNum(s.height) || s.height <= 0) fail(`${where}: height must be a positive number`)
     if (!isNum(s.speed) || s.speed <= 0) fail(`${where}: speed must be a positive number`)
     if (s.ease !== undefined && (!isNum(s.ease) || s.ease < 0)) fail(`${where}: ease must be 0 or more seconds`)
+    if (s.checkpoint !== undefined && typeof s.checkpoint !== 'boolean') fail(`${where}: checkpoint must be true or false`)
     if (typeof s.guns !== 'boolean') fail(`${where}: guns must be true or false`)
     if (typeof s.randomAsteroids !== 'boolean') fail(`${where}: randomAsteroids must be true or false`)
     if (!Array.isArray(s.things)) fail(`${where}: things must be a list`)
@@ -93,13 +97,14 @@ export function levelFromFile(data: unknown): Level {
   const events: LevelEvent[] = []
   const sections: LevelSection[] = []
   let start = 0
-  for (const s of file.sections) {
+  for (const [i, s] of file.sections.entries()) {
     sections.push({ start, length: s.height })
     events.push({
       at: start,
       kind: 'section',
       name: s.name,
       settings: { speed: s.speed, ease: s.ease ?? DEFAULT_SETTINGS.ease, guns: s.guns, randomAsteroids: s.randomAsteroids },
+      checkpoint: i === 0 || s.checkpoint === true,
     })
     for (const t of s.things) {
       events.push({ at: start + Math.max(0, t.y), kind: 'spawn', x: t.x, thing: thingFor(t) })

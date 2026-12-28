@@ -16,6 +16,7 @@
     },
     {
       "name": "Asteroid Maze",
+      "checkpoint": true,
       "height": 696,
       "speed": 160,
       "ease": 0.75,
@@ -34,6 +35,7 @@
     },
     {
       "name": "gun range",
+      "checkpoint": true,
       "height": 648,
       "speed": 120,
       "ease": 0.75,

@@ -32,8 +32,9 @@ async function gameInfo() {
 function formatLevel(level: LevelFile): string {
   // Settings first, then things, in a fixed order
   const ordered = {
-    sections: level.sections.map(({ name, height, speed, ease, guns, randomAsteroids, things }) =>
-      ({ name, height, speed, ease, guns, randomAsteroids, things })),
+    // (Every section field must be listed here, or saving drops it. Unset ones are left out.)
+    sections: level.sections.map(({ name, checkpoint, height, speed, ease, guns, randomAsteroids, things }) =>
+      ({ name, checkpoint: checkpoint || undefined, height, speed, ease, guns, randomAsteroids, things })),
   }
   const text = JSON.stringify(ordered, null, 2).replace(
     /\{\s+("kind"[^{}]*?)\s+\}/g,
