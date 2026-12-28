@@ -26,6 +26,10 @@ To watch performance yourself, run `pnpm ios:install --console > .context/device
 
 The dev server (`scripts/dev.ts`) integrates with Tailscale to expose the game over a secure URL and prints a QR code for easy mobile testing. HTTPS is provided via mkcert certificates stored in `certs/` (git-ignored). The Vite server binds to `0.0.0.0:5173`.
 
+## Roadmap
+
+`ROADMAP.md` holds the current milestone, the game's sections in play order, its rules (shield, checkpoints) and the build order. Check it before suggesting what to work on next, and tick off steps as they're finished.
+
 ## Architecture
 
 **Starlight** is a mobile gyroscope-controlled game using **React 19** as the app shell and a small custom engine (`src/engine/`) for the game itself. It runs in the browser and inside a native iOS app shell (`ios/`, a WKWebView). Android is planned later, so the game stays in shared TypeScript and native shells stay thin: they only provide platform services over the bridge.
