@@ -34,7 +34,7 @@ Each step ends with something to try on the phone.
 
 1. [x] **Checkpoints:** mark where a phase starts in the level editor; Retry after dying
        restarts from the last checkpoint passed.
-2. [ ] **Shield:** one shield, shown as a bubble around the ship; popping it blinks the ship and plays a
+2. [x] **Shield:** one shield, shown as an icon under the tilt pad; popping it blinks the ship and plays a
        haptic; restored at a checkpoint restart.
 3. [ ] **Expand the tutorial:** longer, richer Flying Lesson, Asteroid Maze and Gun Range
        (level editing in `pnpm levels`).

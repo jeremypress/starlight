@@ -40,8 +40,6 @@ export const SHIELD = {
   invincibleTime: 1.5,
   /** How fast the ship blinks while invincible: seconds shown, then seconds hidden. */
   blinkInterval: 0.08,
-  /** The shield bubble's gap around the ship, px. */
-  bubbleGap: 5,
 }
 
 /** The scrolling world. */

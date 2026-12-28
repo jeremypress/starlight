@@ -272,3 +272,45 @@ function buildEllipseOutline(
   }
   return canvas
 }
+
+/**
+ * A pixel map: one string per row, `X` for a filled pixel and anything else (e.g. `.`) for
+ * empty. A handy way to draw small pixel-art icons in code.
+ */
+export type PixelMap = readonly string[]
+
+/** The edge of a pixel map: filled pixels that touch an empty pixel or the map's border. */
+export function pixelMapOutline(map: PixelMap): PixelMap {
+  const filled = (x: number, y: number) => map[y]?.[x] === 'X'
+  return map.map((row, y) =>
+    [...row]
+      .map((_, x) =>
+        filled(x, y) && !(filled(x - 1, y) && filled(x + 1, y) && filled(x, y - 1) && filled(x, y + 1)) ? 'X' : '.',
+      )
+      .join(''),
+  )
+}
+
+/**
+ * Draw a pixel map centered on (x, y), one game pixel per map pixel. Each row's runs of
+ * filled pixels are drawn as single rectangles, so an icon costs a few dozen draws at most.
+ */
+export function drawPixelMap(ctx: CanvasRenderingContext2D, x: number, y: number, map: PixelMap, color: string, alpha = 1) {
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  const width = Math.max(...map.map((row) => row.length))
+  const left = snap(x - width / 2)
+  const top = snap(y - map.length / 2)
+  map.forEach((row, dy) => {
+    let start = -1
+    for (let dx = 0; dx <= row.length; dx++) {
+      const on = row[dx] === 'X'
+      if (on && start === -1) start = dx
+      if (!on && start !== -1) {
+        ctx.fillRect(left + start, top + dy, dx - start, 1)
+        start = -1
+      }
+    }
+  })
+  ctx.globalAlpha = 1
+}

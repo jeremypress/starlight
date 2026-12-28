@@ -6,12 +6,15 @@ import {
   drawEllipseOutline,
   drawImage,
   drawLine,
+  drawPixelMap,
   drawRect,
   drawRectOutline,
   loadImage,
   randomFloat,
   randomInt,
+  pixelMapOutline,
   wrap,
+  type PixelMap,
   type SafeArea,
   noHaptics,
   type Haptics,
@@ -19,7 +22,7 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt } from './difficulty.ts'
-import { DEBUG, ENDLESS, SHIELD, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
+import { DEBUG, ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
 import { ASTEROID_SIZES, checkpointAt, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionEvent, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
@@ -64,6 +67,27 @@ const AMMO_DOT_RADIUS = 3 // ammo dots, in a row in the top-left corner
 const AMMO_DOT_GAP = 4
 const AMMO_MARGIN = 6 // gap from the screen edge (beyond the safe area)
 const AMMO_COLOR = PALETTE.bolt // same as the bolts
+const SHIELD_ICON_GAP = 6 // shield icon, under the tilt pad
+
+/** The shield icon: a pixel-art crest. Drawn filled while the shield is up, as an outline once it's gone. */
+const SHIELD_ICON: PixelMap = [
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+  '.XXXXXXXXXXX.',
+  '.XXXXXXXXXXX.',
+  '..XXXXXXXXX..',
+  '...XXXXXXX...',
+  '....XXXXX....',
+  '.....XXX.....',
+  '......X......',
+]
+const SHIELD_ICON_OUTLINE = pixelMapOutline(SHIELD_ICON)
 
 interface Star {
   x: number
@@ -391,18 +415,11 @@ export class PlayScene implements Scene {
     }
   }
 
-  /** The shield takes a hit: the asteroid that hit it explodes and the bubble bursts. */
+  /** The shield takes a hit: the asteroid that hit it explodes. */
   private popShield(a: Asteroid) {
     const vx = -this.shipVelocityX * WORLD.parallax + a.vx
     this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, this.scrollSpeed + a.vy))
-    const r = this.shieldRadius() * 2
-    this.particles.push(...spawnExplosion(this.shipX, this.shipY, r, r, PALETTE.shield, 0, this.scrollSpeed * 0.5))
     this.haptic(SHIELD_POP_HAPTIC)
-  }
-
-  /** The shield bubble's radius: just clear of the ship. */
-  private shieldRadius(): number {
-    return Math.max(this.shipWidth(), this.shipImage?.height ?? FALLBACK_SHIP_SIZE) / 2 + SHIELD.bubbleGap
   }
 
   draw(ctx: CanvasRenderingContext2D) {
@@ -423,9 +440,6 @@ export class PlayScene implements Scene {
     }
 
     const alpha = this.dead ? 0.4 : 1
-    if (this.shield.up && !this.dead) {
-      drawCircleOutline(ctx, this.shipX, this.shipY, this.shieldRadius(), PALETTE.shield)
-    }
     // While invincible after the shield pops, the ship blinks
     if (this.dead || shipVisible(this.shield)) {
       if (this.shipImage) {
@@ -467,7 +481,16 @@ export class PlayScene implements Scene {
   /** The HUD ("heads-up display"): info drawn on top of the game world. */
   private drawHud(ctx: CanvasRenderingContext2D) {
     this.drawTiltPad(ctx)
+    this.drawShieldIcon(ctx)
     if (this.gunsOn()) this.drawAmmo(ctx)
+  }
+
+  /** Shield: a crest under the tilt pad, filled while the shield is up, a dim outline once it's gone. */
+  private drawShieldIcon(ctx: CanvasRenderingContext2D) {
+    const x = WIDTH - this.safeArea.right - TILT_PAD_MARGIN - TILT_PAD_SIZE / 2 // centered under the pad
+    const y = this.safeArea.top + TILT_PAD_MARGIN + TILT_PAD_SIZE + SHIELD_ICON_GAP + SHIELD_ICON.length / 2
+    if (this.shield.up) drawPixelMap(ctx, x, y, SHIELD_ICON, PALETTE.shield)
+    else drawPixelMap(ctx, x, y, SHIELD_ICON_OUTLINE, PALETTE.uiDim)
   }
 
   /** Ammo: one dot per shot in the top-left corner. Spent shots show as outlines. */
