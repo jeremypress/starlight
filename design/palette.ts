@@ -31,6 +31,7 @@ export const PALETTE = {
   ship: '#ff2e3f', // Body
   shipLight: '#ff9a9a', // Highlights
   shipGlass: '#e8f4ff', // Cockpit
+  shield: '#9ec8ff', // Shield bubble around the ship
 
   // == Enemy ==
   enemyDark: '#155f35', // Shadow and outline

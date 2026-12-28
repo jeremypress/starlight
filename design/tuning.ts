@@ -34,6 +34,16 @@ export const SHIP = {
   startFromBottom: 140,
 }
 
+/** The ship's shield: one free hit. The first hit pops it; the next one is fatal. */
+export const SHIELD = {
+  /** After the shield pops, the ship can't be hurt for this many seconds (it blinks meanwhile). */
+  invincibleTime: 1.5,
+  /** How fast the ship blinks while invincible: seconds shown, then seconds hidden. */
+  blinkInterval: 0.08,
+  /** The shield bubble's gap around the ship, px. */
+  bubbleGap: 5,
+}
+
 /** The scrolling world. */
 export const WORLD = {
   /**

@@ -12,6 +12,12 @@ import type { HapticPattern } from '../src/engine/index.ts'
 /** Firing a bolt: one soft, medium-crisp tick. Kept light since you fire a lot. */
 export const FIRE_HAPTIC: HapticPattern = [{ time: 0, intensity: 0.5, sharpness: 0.5 }]
 
+/** The shield popping: a heavy thump and a crackle, a warning that the next hit is fatal. */
+export const SHIELD_POP_HAPTIC: HapticPattern = [
+  { time: 0, intensity: 1, sharpness: 0.3 },
+  { time: 0.01, intensity: 0.8, sharpness: 0.9, duration: 0.25, fadeOut: true },
+]
+
 /** Flying through a ring: two quick bright taps, a little "ding-ding" reward. */
 export const RING_HAPTIC: HapticPattern = [
   { time: 0, intensity: 0.6, sharpness: 0.9 },

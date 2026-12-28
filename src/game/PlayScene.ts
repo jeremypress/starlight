@@ -19,7 +19,7 @@ import {
 } from '../engine/index.ts'
 import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroids.ts'
 import { difficultyAt } from './difficulty.ts'
-import { DEBUG, ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
+import { DEBUG, ENDLESS, SHIELD, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
 import { ASTEROID_SIZES, checkpointAt, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionEvent, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
@@ -29,7 +29,8 @@ import { triangleRectOverlap, type Rect } from './collision.ts'
 import { tiltToStick } from './controls.ts'
 import { BOLT_H, BOLT_W, resolveBoltHits, updateBolts, type Bolt } from './bolts.ts'
 import { CLIP_SIZE, fire, fullAmmo, updateAmmo, type Ammo } from './ammo.ts'
-import { explosionHaptic, FIRE_HAPTIC, RING_HAPTIC } from './haptics.ts'
+import { explosionHaptic, FIRE_HAPTIC, RING_HAPTIC, SHIELD_POP_HAPTIC } from './haptics.ts'
+import { fullShield, hitShip, shipVisible, updateShield, type Shield } from './shield.ts'
 import { BULLSEYE_HAPTIC, TARGET_HIT_HAPTIC } from '../../design/haptics.ts'
 import { targetHitKind, type Target } from './targets.ts'
 import { particleAlpha, spawnExplosion, updateParticles, type Particle } from './particles.ts'
@@ -134,6 +135,7 @@ export class PlayScene implements Scene {
   /** Seconds since the level ended and the endless run began (drives its difficulty ramp). */
   private endlessTime = 0
   private ammo: Ammo = fullAmmo()
+  private shield: Shield = fullShield()
   private shipImage: HTMLImageElement | null = null
   private unsubscribeGravity: () => void
 
@@ -214,6 +216,7 @@ export class PlayScene implements Scene {
     this.levelDistance = distance - 1 // so events right at the section's start still fire
     this.endlessTime = 0
     this.ammo = fullAmmo()
+    this.shield = fullShield()
     this.distanceTraveled = distance
     this.timeSinceLastSpawn = 0
     this.scrollSpeed = settings.speed
@@ -241,6 +244,7 @@ export class PlayScene implements Scene {
 
   update(dt: number) {
     if (this.dead) return
+    this.shield = updateShield(this.shield, dt)
 
     // Tilt away from the calibrated pose: gamma = left/right, beta = forward/back
     const tilt = relativeTilt(this.reference, this.gravity)
@@ -375,9 +379,30 @@ export class PlayScene implements Scene {
       (r) => r.y <= this.height + RING_RY && !(r.state === 'passed' && r.popTimer >= RING_POP_TIME),
     )
 
-    // Did an asteroid hit the ship?
+    // Did an asteroid hit the ship? The first hit pops the shield (and smashes the asteroid);
+    // a hit with the shield gone is fatal. Right after the pop the ship is briefly invincible.
     const shipTri = this.shipTriangle()
-    if (this.asteroids.some((a) => triangleRectOverlap(shipTri, asteroidRect(a)))) this.die()
+    const hitIndex = this.asteroids.findIndex((a) => triangleRectOverlap(shipTri, asteroidRect(a)))
+    if (hitIndex !== -1) {
+      const { shield, result } = hitShip(this.shield)
+      this.shield = shield
+      if (result === 'popped') this.popShield(this.asteroids.splice(hitIndex, 1)[0])
+      else if (result === 'dead') this.die()
+    }
+  }
+
+  /** The shield takes a hit: the asteroid that hit it explodes and the bubble bursts. */
+  private popShield(a: Asteroid) {
+    const vx = -this.shipVelocityX * WORLD.parallax + a.vx
+    this.particles.push(...spawnExplosion(a.x, a.y, a.w, a.h, a.color, vx, this.scrollSpeed + a.vy))
+    const r = this.shieldRadius() * 2
+    this.particles.push(...spawnExplosion(this.shipX, this.shipY, r, r, PALETTE.shield, 0, this.scrollSpeed * 0.5))
+    this.haptic(SHIELD_POP_HAPTIC)
+  }
+
+  /** The shield bubble's radius: just clear of the ship. */
+  private shieldRadius(): number {
+    return Math.max(this.shipWidth(), this.shipImage?.height ?? FALLBACK_SHIP_SIZE) / 2 + SHIELD.bubbleGap
   }
 
   draw(ctx: CanvasRenderingContext2D) {
@@ -398,14 +423,20 @@ export class PlayScene implements Scene {
     }
 
     const alpha = this.dead ? 0.4 : 1
-    if (this.shipImage) {
-      drawImage(ctx, this.shipImage, this.shipX, this.shipY, {
-        rotation: this.shipRotation,
-        scaleY: this.shipScaleY,
-        alpha,
-      })
-    } else {
-      drawRect(ctx, this.shipX, this.shipY, FALLBACK_SHIP_SIZE, FALLBACK_SHIP_SIZE, PALETTE.ship, alpha)
+    if (this.shield.up && !this.dead) {
+      drawCircleOutline(ctx, this.shipX, this.shipY, this.shieldRadius(), PALETTE.shield)
+    }
+    // While invincible after the shield pops, the ship blinks
+    if (this.dead || shipVisible(this.shield)) {
+      if (this.shipImage) {
+        drawImage(ctx, this.shipImage, this.shipX, this.shipY, {
+          rotation: this.shipRotation,
+          scaleY: this.shipScaleY,
+          alpha,
+        })
+      } else {
+        drawRect(ctx, this.shipX, this.shipY, FALLBACK_SHIP_SIZE, FALLBACK_SHIP_SIZE, PALETTE.ship, alpha)
+      }
     }
 
     this.drawRings(ctx, 'front') // ...near half in front, so the ship flies *through*
