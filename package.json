@@ -11,7 +11,7 @@
     "ios": "pnpm build && cd ios && xcodegen && open Starlight.xcodeproj",
     "ios:install": "tsx scripts/ios-install.ts",
     "palette": "tsx scripts/palette-editor.ts",
-    "levels": "tsx scripts/level-editor.ts"
+    "levels": "tsx watch --clear-screen=false --exclude design/level.json scripts/level-editor.ts"
   },
   "dependencies": {
     "react": "^19.0.0",

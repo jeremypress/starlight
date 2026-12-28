@@ -2,10 +2,15 @@
  * `pnpm levels`: a local level editor for design/level.json.
  * Serves scripts/level-editor.html, hands it the game's colors and sizes, and saves edits
  * straight back into the level file (checked first, so a broken level is never written).
+ *
+ * `pnpm levels` runs this with `tsx watch`, so the server restarts by itself when its code
+ * changes. Changes to level-editor.html need only a page reload.
  */
 import { createServer, type IncomingMessage } from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
 import { exec, spawn } from 'node:child_process'
+import { existsSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { checkLevelFile, type LevelFile } from '../src/game/levelFile.ts'
 
@@ -105,5 +110,17 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://localhost:${PORT}`
   console.log(`\n  Level editor: ${url}\n  Editing ${path.relative(process.cwd(), LEVEL_PATH)}. Ctrl+C to stop.\n`)
-  if (!process.env.LEVELS_NO_OPEN) exec(`open ${url}`)
+  if (!process.env.LEVELS_NO_OPEN && firstStart()) exec(`open ${url}`)
 })
+
+/**
+ * Whether this is the first start of this `pnpm levels`, rather than a `tsx watch` restart
+ * after a code change. Restarts shouldn't open another browser tab. The watcher (our parent
+ * process) stays the same across restarts, so a marker file named after it tells them apart.
+ */
+function firstStart(): boolean {
+  const marker = path.join(os.tmpdir(), `starlight-levels-${process.ppid}`)
+  if (existsSync(marker)) return false
+  writeFileSync(marker, '')
+  return true
+}
