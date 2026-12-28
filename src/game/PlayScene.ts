@@ -24,7 +24,7 @@ import { spawnIntervalMs, randomAsteroidSize, spawnXNearPlayer } from './asteroi
 import { difficultyAt } from './difficulty.ts'
 import { DEBUG, ENDLESS, SHIP, TARGETS, WORLD } from '../../design/tuning.ts'
 import { PALETTE } from '../../design/palette.ts'
-import { ASTEROID_SIZES, checkpointAt, DEFAULT_SETTINGS, eventsReached, type AsteroidThing, type SectionEvent, type SectionSettings, type TargetThing } from './level.ts'
+import { ASTEROID_SIZES, checkpointAt, DEFAULT_SETTINGS, eventsReached, playFromSection, type AsteroidThing, type SectionEvent, type SectionSettings, type TargetThing } from './level.ts'
 import { levelFromFile } from './levelFile.ts'
 import levelJson from '../../design/level.json?raw'
 import { judgeRing, newRing, RING_POP_TIME, RING_RX, RING_RY, type Ring } from './rings.ts'
@@ -43,8 +43,15 @@ import type { Vec3 } from '../input/gravityToTilt.ts'
 
 const WIDTH = 360
 
-/** The level, designed with `pnpm levels`: design/level.json */
-const LEVEL = levelFromFile(JSON.parse(levelJson))
+/**
+ * The level, designed with `pnpm levels`: design/level.json. A build made with the editor's
+ * "Play from here" button (VITE_START_SECTION) starts at that section instead of the beginning,
+ * and treats it as a checkpoint.
+ */
+const { level: LEVEL, start: PLAY_FROM } = playFromSection(
+  levelFromFile(JSON.parse(levelJson)),
+  import.meta.env.VITE_START_SECTION ? Number(import.meta.env.VITE_START_SECTION) : -1,
+)
 
 const SHIP_START_X = 180
 const SHIP_START_FROM_BOTTOM = SHIP.startFromBottom
@@ -203,6 +210,7 @@ export class PlayScene implements Scene {
     }
     loadImage('sprites/ship.png').then((img) => (this.shipImage = img))
     this.unsubscribeGravity = onGravity((gravity) => (this.gravity = gravity))
+    if (PLAY_FROM) this.startAt(PLAY_FROM)
   }
 
   resize(_width: number, height: number, safeArea: SafeArea) {
@@ -226,7 +234,11 @@ export class PlayScene implements Scene {
    * effect, and its things scroll in from the top.
    */
   restart(from: RestartPoint = 'start') {
-    const at = from === 'checkpoint' && this.checkpoint ? this.checkpoint : undefined
+    this.startAt(from === 'checkpoint' ? this.checkpoint : undefined)
+  }
+
+  /** Reset everything and start at the beginning of section `at` (or of the level). */
+  private startAt(at: SectionEvent | undefined) {
     const settings = at?.settings ?? levelStartSettings()
     const distance = at?.at ?? 0
     this.asteroids = []

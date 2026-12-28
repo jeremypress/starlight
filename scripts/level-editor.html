@@ -558,6 +558,8 @@ function renderSections() {
     earlier.onclick = (e) => { e.stopPropagation(); change(() => sections.splice(i - 1, 2, s, sections[i - 1])); };
     const ease = el('input', { type: 'number', value: s.ease ?? 0.75, min: 0, step: 0.5, style: 'width:70px', disabled: i === 0, title: i === 0 ? 'The first section starts at its speed' : 'Seconds to ease into this speed after crossing the blue line' });
     ease.onchange = () => { const v = Number(ease.value); if (v >= 0) change(() => (s.ease = v)); else ease.value = s.ease ?? 0.75; };
+    const play = el('button', { textContent: '▶', title: 'Play from here: install on your phone, starting at this section (Retry comes back here too)' });
+    play.onclick = (e) => { e.stopPropagation(); installOnPhone(i); };
     const del = el('button', { textContent: '✕', title: 'Delete section', disabled: sections.length === 1 });
     del.onclick = (e) => {
       e.stopPropagation();
@@ -568,7 +570,7 @@ function renderSections() {
     const secs = (timeAt(st[i] + s.height, times) - timeAt(st[i], times)).toFixed(1);
     const card = el('div', { className: 'section' + (hover.over && sectionAt(hover.dist) === i ? ' current' : '') },
       name,
-      el('div', { className: 'row' }, el('span', { textContent: 'speed' }), speed, el('span', { className: 'btns' }, later, earlier, del)),
+      el('div', { className: 'row' }, el('span', { textContent: 'speed' }), speed, el('span', { className: 'btns' }, play, later, earlier, del)),
       el('div', { className: 'row' }, el('span', { textContent: 'ease', title: 'Seconds to ease into this speed after crossing the blue line' }), ease, el('span', { textContent: 's', style: 'color:var(--dim)' })),
       el('div', { className: 'row' }, el('label', { className: 'toggle' }, guns, 'guns'), el('label', { className: 'toggle' }, rand, 'random asteroids')),
       el('div', { className: 'row' }, el('label', { className: 'toggle', title: i === 0 ? 'The first section is always a checkpoint' : 'A phase starts here: dying after the ship crosses this section\'s start restarts here' }, cp, 'checkpoint')),
@@ -626,12 +628,19 @@ function renderProps() {
   box.replaceChildren(...parts);
 }
 
-$('install').onclick = async () => {
+/**
+ * Build the game with this level and run it on the phone. With `section` (0 = first), the game
+ * starts at that section and Retry comes back to it ("Play from here"). Progress shows on the
+ * Install button either way.
+ */
+async function installOnPhone(section) {
   const btn = $('install');
-  btn.disabled = true; btn.textContent = 'Installing…';
+  if (btn.disabled) return; // already installing
+  btn.disabled = true;
+  btn.textContent = section === undefined ? 'Installing…' : `Installing from "${sections[section].name}"…`;
   await save(); // make sure the phone gets exactly what's on screen
   try {
-    const res = await fetch('/api/install', { method: 'POST' });
+    const res = await fetch('/api/install', { method: 'POST', body: JSON.stringify(section === undefined ? {} : { section }) });
     const body = await res.json();
     if (res.ok) { btn.textContent = '✓ On your phone'; $('error').textContent = ''; }
     else { btn.textContent = 'Install failed'; $('error').textContent = body.error; }
@@ -641,7 +650,8 @@ $('install').onclick = async () => {
   }
   btn.disabled = false;
   setTimeout(() => (btn.textContent = 'Install on phone'), 4000);
-};
+}
+$('install').onclick = () => installOnPhone();
 $('undo').onclick = () => restore(history.undo, history.redo);
 $('redo').onclick = () => restore(history.redo, history.undo);
 $('screenGuide').onchange = render;

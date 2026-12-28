@@ -43,13 +43,17 @@ function formatLevel(level: LevelFile): string {
   return text + '\n'
 }
 
-/** Runs `pnpm ios:install` (build + install + launch on the phone). One at a time. */
+/**
+ * Runs `pnpm ios:install` (build + install + launch on the phone). One at a time.
+ * `startSection` (0 = first) makes the build start at that section ("Play from here").
+ */
 let installing = false
-function installOnPhone(): Promise<{ ok: boolean; message: string }> {
+function installOnPhone(startSection?: number): Promise<{ ok: boolean; message: string }> {
   installing = true
-  console.log('  Installing on the phone…')
+  console.log(startSection === undefined ? '  Installing on the phone…' : `  Installing on the phone, starting at section ${startSection + 1}…`)
+  const env = { ...process.env, VITE_START_SECTION: startSection === undefined ? '' : String(startSection) }
   return new Promise((resolve) => {
-    const child = spawn('pnpm', ['ios:install'], { cwd: ROOT })
+    const child = spawn('pnpm', ['ios:install'], { cwd: ROOT, env })
     let output = ''
     child.stdout.on('data', (d) => (output += d))
     child.stderr.on('data', (d) => (output += d))
@@ -85,7 +89,11 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/api/install') {
       if (installing) return send(409, { error: 'Already installing' })
-      const result = await installOnPhone()
+      const { section } = JSON.parse((await readBody(req)) || '{}') as { section?: unknown }
+      if (section !== undefined && !(Number.isInteger(section) && (section as number) >= 0)) {
+        return send(400, { error: 'section must be a section number (0 = first)' })
+      }
+      const result = await installOnPhone(section as number | undefined)
       return send(result.ok ? 200 : 500, result.ok ? result : { error: result.message })
     }
     send(404, { error: 'Not found' })

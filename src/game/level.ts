@@ -108,3 +108,16 @@ export function checkpointAt(level: Level, shipDistance: number): SectionEvent |
   }
   return found
 }
+
+/**
+ * For the level editor's "Play from here" button: a copy of the level where the `index`th
+ * section (0 = first) is a checkpoint, plus that section to start the game at. Making it a
+ * checkpoint means Retry comes back to it too. An index out of range leaves the level as is.
+ */
+export function playFromSection(level: Level, index: number): { level: Level; start?: SectionEvent } {
+  const sections = level.events.filter((e): e is SectionEvent => e.kind === 'section')
+  const start = sections[index]
+  if (!start) return { level }
+  const checkpoint: SectionEvent = { ...start, checkpoint: true }
+  return { level: { ...level, events: level.events.map((e) => (e === start ? checkpoint : e)) }, start: checkpoint }
+}
