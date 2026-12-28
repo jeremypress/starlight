@@ -119,6 +119,10 @@ export const ORE = {
   fleckSize: 4,
   /** Fly within this distance of a chunk (ship's center to chunk's center) to collect it, px. */
   pickupRadius: 22,
+  /** Chunks closer than this to the ship drift toward it, px… */
+  magnetRadius: 70,
+  /** …pulled this hard right by the ship (px/s²), fading to nothing at magnetRadius. Higher = stronger magnet. */
+  magnetStrength: 350,
 }
 
 /** Targets to shoot. Hitting the bullseye (a bolt passing through its middle) gets a bigger explosion. */

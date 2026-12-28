@@ -20,6 +20,7 @@ export const PALETTE = {
   rockMid: '#444b55',
   rockLight: '#6c7480',
   ore: '#b89a5a', // Ore flecks, ore chunks and the stash on the HUD
+  oreLight: '#f2dc96', // Shine on ore chunks
 
   // == Metal ==
   metalDark: '#1a2330',

@@ -98,8 +98,33 @@ const SHIELD_ICON: PixelMap = [
 ]
 const SHIELD_ICON_OUTLINE = pixelMapOutline(SHIELD_ICON)
 
-/** An ore nugget: how ore chunks look, and the stash icon on the HUD. */
+/** The stash icon on the HUD: a small ore nugget. */
 const ORE_NUGGET: PixelMap = ['..XXX..', '.XXXXX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..']
+/** An ore chunk floating in space: a lumpy gold nugget, with a shine drawn on top in a lighter gold. */
+const ORE_CHUNK: PixelMap = [
+  '...XXXX....',
+  '..XXXXXXX..',
+  '.XXXXXXXXX.',
+  'XXXXXXXXXXX',
+  'XXXXXXXXXXX',
+  'XXXXXXXXXXX',
+  '.XXXXXXXXXX',
+  '.XXXXXXXXX.',
+  '..XXXXXXX..',
+  '....XXX....',
+]
+const ORE_CHUNK_SHINE: PixelMap = [
+  '...........',
+  '...XX......',
+  '..XX.......',
+  '..X........',
+  '...........',
+  '...........',
+  '...........',
+  '...........',
+  '...........',
+  '...........',
+]
 const STASH_GAP = 6 // gap between the ammo row and the stash row, top left
 
 interface Star {
@@ -422,8 +447,8 @@ export class PlayScene implements Scene {
     }
     this.particles = updateParticles(this.particles, dt, this.scrollSpeed)
 
-    // Ore chunks drift with the world; flying into one adds it to the stash
-    this.oreChunks = updateOreChunks(this.oreChunks, dt, this.scrollSpeed, parallaxX, this.height)
+    // Ore chunks drift with the world (and toward the ship when close); flying into one adds it to the stash
+    this.oreChunks = updateOreChunks(this.oreChunks, dt, this.scrollSpeed, parallaxX, this.height, this.shipX, this.shipY)
     const { remaining: oreLeft, collected } = collectOre(this.oreChunks, this.shipX, this.shipY)
     this.oreChunks = oreLeft
     if (collected > 0) {
@@ -475,7 +500,10 @@ export class PlayScene implements Scene {
       drawRect(ctx, a.x, a.y, a.w, a.h, a.color)
       for (const f of a.flecks) drawRect(ctx, a.x + f.dx, a.y + f.dy, ORE.fleckSize, ORE.fleckSize, PALETTE.ore)
     }
-    for (const c of this.oreChunks) drawPixelMap(ctx, c.x, c.y, ORE_NUGGET, PALETTE.ore)
+    for (const c of this.oreChunks) {
+      drawPixelMap(ctx, c.x, c.y, ORE_CHUNK, PALETTE.ore)
+      drawPixelMap(ctx, c.x, c.y, ORE_CHUNK_SHINE, PALETTE.oreLight)
+    }
     for (const t of this.targets) this.drawTarget(ctx, t)
     for (const p of this.particles) {
       drawRect(ctx, p.x, p.y, p.size, p.size, p.color, particleAlpha(p))

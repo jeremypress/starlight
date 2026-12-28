@@ -36,8 +36,13 @@ export function spawnOreChunks(x: number, y: number, count: number, random: () =
 }
 
 /**
- * Move chunks: their own scatter (slowing with drag), plus the world's scroll and sideways
- * parallax shift (`worldShiftX` px this frame) like asteroids. Drops chunks below the screen.
+ * Move chunks: their own motion, plus the world's scroll and sideways parallax shift
+ * (`worldShiftX` px this frame) like asteroids. Drops chunks below the screen.
+ *
+ * Their own motion is the scatter from the burst, slowed by drag, plus a light magnet pull
+ * toward the ship (at `shipX`, `shipY`) once they're within `magnetRadius` of it: strongest
+ * right by the ship, fading to nothing at the edge. Drag also caps how fast the pull can get
+ * them moving, so they drift toward you rather than snapping.
  */
 export function updateOreChunks(
   chunks: OreChunk[],
@@ -45,16 +50,26 @@ export function updateOreChunks(
   scrollSpeed: number,
   worldShiftX: number,
   screenHeight: number,
+  shipX: number,
+  shipY: number,
 ): OreChunk[] {
   const keep = Math.max(0, 1 - ORE.scatterDrag * dt)
   return chunks
-    .map((c) => ({
-      x: c.x + c.vx * dt + worldShiftX,
-      y: c.y + (scrollSpeed + c.vy) * dt,
-      vx: c.vx * keep,
-      vy: c.vy * keep,
-    }))
+    .map((c) => {
+      const pull = magnetPull(shipX - c.x, shipY - c.y)
+      const vx = (c.vx + pull.ax * dt) * keep
+      const vy = (c.vy + pull.ay * dt) * keep
+      return { x: c.x + vx * dt + worldShiftX, y: c.y + (scrollSpeed + vy) * dt, vx, vy }
+    })
     .filter((c) => c.y <= screenHeight + 10)
+}
+
+/** The magnet's pull (acceleration, px/s²) on a chunk `dx`, `dy` px away from the ship. */
+export function magnetPull(dx: number, dy: number): { ax: number; ay: number } {
+  const d = Math.hypot(dx, dy)
+  if (d === 0 || d >= ORE.magnetRadius) return { ax: 0, ay: 0 }
+  const a = ORE.magnetStrength * (1 - d / ORE.magnetRadius)
+  return { ax: (dx / d) * a, ay: (dy / d) * a }
 }
 
 /** Collect every chunk within `pickupRadius` of the ship's center. */
